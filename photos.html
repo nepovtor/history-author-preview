@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#181e1b"><title>HIStory · Первая глава</title><style>/* Unslop by Damir Sokolovsky (@heydamir), CC BY 4.0 — adapted for HIStory. */
+:root{color-scheme:dark;--bg:#181e1b;--panel:#242b27;--text:#f2ecdf;--secondary:#b8b9af;--muted:#a1a79d;--line:#eee5d31c;--accent:#dfc18d;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-size:15px;line-height:1.5}
+a{color:inherit;text-decoration:none}
+button,a{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:4px}
+header,main{max-width:1456px;margin-inline:auto;padding-inline:32px}
+header{padding-top:32px;padding-bottom:24px}
+.brand{margin:0 0 24px;font:italic 600 26px/1 Georgia,serif;color:var(--accent)}
+.review-heading{display:flex;align-items:center;justify-content:space-between;gap:24px}
+h1{font:400 36px/1.2 Georgia,serif;margin:0 0 8px}
+.summary{font-size:13px;line-height:20px;color:var(--secondary);margin:0;font-variant-numeric:tabular-nums}
+.review-open{display:inline-flex;align-items:center;justify-content:center;gap:12px;min-height:48px;padding:12px 20px;border:1px solid #e8d4a533;border-radius:12px;background:#d9bd8f;color:#24271f;font-weight:500;flex:none}
+.icon{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.review-hint{margin:20px 0 0;color:var(--secondary);font-size:14px;line-height:20px;max-width:680px}
+main{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:32px 24px;padding-bottom:48px}
+article{min-width:0;display:flex;flex-direction:column}
+.picture{width:100%;padding:0;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:#101613;display:block}
+.picture img{width:100%;height:auto;aspect-ratio:9/16;object-fit:contain;display:block}
+h2{font-size:16px;line-height:22px;font-weight:500;margin:12px 0 8px;display:flex;align-items:baseline;gap:8px}
+.frame-number{font-size:12px;line-height:16px;font-weight:400;color:var(--accent);font-variant-numeric:tabular-nums;flex:none}
+.frame-meta{margin:0 0 4px;color:var(--muted);font-size:12px;line-height:18px}
+.frame-links{display:flex;gap:16px;margin-top:auto;padding-top:4px}
+.frame-links a{display:inline-flex;align-items:center;min-height:44px;font-size:13px;line-height:20px;color:var(--secondary);text-decoration:underline;text-underline-offset:4px}
+dialog{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:16px;padding:0;width:min(920px,calc(100vw - 32px));max-width:calc(100vw - 32px);max-height:calc(100dvh - 32px)}
+dialog::backdrop{background:#070b09e8}
+.viewer-top{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 16px;border-bottom:1px solid var(--line)}
+.viewer-top h2{margin:0;font-size:16px;line-height:22px;font-weight:500}
+.viewer-button{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;padding:0;border:1px solid var(--line);border-radius:12px;background:#303831;flex:none}
+#large{width:100%;height:min(70dvh,1000px);object-fit:contain;display:block;background:#101613}
+.controls{display:grid;grid-template-columns:44px 1fr 44px;align-items:center;gap:16px;padding:12px 16px;border-top:1px solid var(--line)}
+#counter{text-align:center;color:var(--secondary);font-size:13px;line-height:20px;font-variant-numeric:tabular-nums}
+@media(hover:hover){.picture:hover,.viewer-button:hover{border-color:#e4cf9f66}.frame-links a:hover{color:var(--text)}.review-open:hover{background:#e8cfa3}}
+@media(prefers-reduced-motion:no-preference){a,button{transition:background-color 160ms cubic-bezier(.22,1,.36,1),border-color 160ms cubic-bezier(.22,1,.36,1),color 160ms cubic-bezier(.22,1,.36,1)}}
+@media(max-width:700px){header,main{padding-inline:24px}.brand{margin-bottom:20px}.review-heading{align-items:flex-start;gap:16px}h1{font-size:30px}.review-open{padding:12px 16px}.review-hint{margin-top:16px}main{grid-template-columns:repeat(2,minmax(0,1fr));gap:24px 16px}h2{font-size:15px;line-height:20px}.frame-links{gap:16px}}
+@media(max-width:440px){header,main{padding-inline:16px}.review-heading{flex-direction:column;gap:16px}.review-open{width:100%}h1{font-size:28px}.frame-links{flex-wrap:wrap;column-gap:12px;row-gap:0}.frame-meta{font-size:12px}}
+</style></head>
+<body><header><p class="brand">HIStory</p><div class="review-heading"><div><h1>Первые дни службы</h1><p class="summary">30 кадров · 8 согласовано · 22 на просмотре</p></div><a class="review-open" href="index.html">Читать историю <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></a></div><p class="review-hint">Выберите кадр, чтобы рассмотреть его целиком. Замечания можно прислать по номерам.</p></header>
+<main><article>
+  <button class="picture" data-i="0" aria-label="Увеличить кадр 01"><img src="assets/scene-01.jpg" alt="Областной военкомат" width="941" height="1672" decoding="async"></button>
+  <h2><span class="frame-number">01</span>Областной военкомат</h2>
+  <p class="frame-meta">Призыв · Согласовано</p>
+  <div class="frame-links"><a href="assets/scene-01.jpg" download>Скачать кадр</a><a href="index.html#film/1/1">Читать</a></div>
+</article>
+<article>
+  <button class="picture" data-i="1" aria-label="Увеличить кадр 02"><img src="assets/scene-02.jpg" alt="Три года вдали от дома" width="941" height="1671" decoding="async"></button>
+  <h2><span class="frame-number">02</span>Три года вдали от дома</h2>
+  <p class="frame-meta">Призыв · На просмотре</p>
+  <div class="frame-links"><a href="assets/scene-02.jpg" download>Скачать кадр</a><a href="index.html#film/1/2">Читать</a></div>
+</article>
+<article>
+  <button class="picture" data-i="2" aria-label="Увеличить кадр 03"><img src="assets/scene-03.jpg" alt="В поезде" width="1086" height="1448" decoding="async"></button>
+  <h2><span class="frame-number">03</span>В поезде</h2>
+  <p class="frame-meta">Призыв · Согласовано</p>
+  <div class="frame-links"><a href="assets/scene-03.jpg" download>Скачать кадр</a><a href="index.html#film/1/3">Читать</a></div>
+</article>
+<article>
+  <button class="picture" data-i="3" aria-label="Увеличить кадр 04"><img src="assets/scene-04.jpg" alt="Разлука с домом" width="941" height="1672" decoding="async"></button>
+  <h2><span class="frame-number">04</span>Разлука с домом</h2>
+  <p class="frame-meta">Призыв · Согласовано</p>
+  <div class="frame-links"><a href="assets/scene-04.jpg" download>Скачать кадр</a><a href="index.html#film/1/4">Читать</a></div>
+</article>
+<article>
+  <button class="picture" data-i="4" aria-label="Увеличить кадр 05"><img src="assets/scene-05.jpg" alt="Впереди неизвестность" width="941" height="1672" decoding="async"></button>
+  <h2><span class="frame-number">05</span>Впереди неизвестность</h2>
+  <p class="frame-meta">Призыв · Согласовано</p>
+  <div class="frame-links"><a href="assets/scene-05.jpg" download>Скачать кадр</a><a href="index.html#film/1/5">Читать</a></div>
+</article>
+<article>
+  <button class="picture" data-i="5" aria-label="Увеличить кадр 06"><img src="assets/scene-06.jpg" alt="Ночное прибытие" width="941" height="1672" decoding="async"></button>
+  <h2><span class="frame-number">06</span>Ночное прибытие</h2>
+  <p class="frame-meta">Симферополь · Согласовано</p>
+  <div class="frame-links"><a href="assets/scene-06.jpg" download>Скачать кадр</a><a href="index.html#film/2/1">Читать</a></div>
+</article>
+<article>
+  <button class="picture" data-i="6" aria-label="Увеличить кадр 07"><img src="assets/scene-07.jpg" alt="Призывники со всей страны" width="941" height="1672" decoding="async"></button>
+  <h2><span class="frame-number">07</span>Призывники со всей страны</h2>
+  <p class="frame-meta">Симферополь · Согласовано</p>
+  <div class="frame-links"><a href="assets/scene-07.jpg" download>Скачать кадр</a><a href="index.html#film/2/2">Читать</a></div>
+</article>
+<article>
+  <button class="picture" data-i="7" aria-label="Увеличить кадр 08"><img src="assets/scene-08.jpg" alt="Верхняя койка" width="941" height="1672" decoding="async"></button>
+  <h2><span class="frame-number">08</span>Верхняя койка</h2>
+  <p class="frame-meta">Казарма · Согласовано</p>
+  <div class="frame-links"><a href="assets/scene-08.jpg" download>Скачать кадр</a><a href="index.html#film/3/1">Читать</a></div>
+</article>
+<article>
+  <button class="picture" data-i="8" aria-label="Увеличить кадр 09"><img src="assets/scene-09.jpg" alt="Построения и списки" width="941" height="1672" decoding="async"></button>
+  <h2><span class="frame-number">09</span>Построения и списки</h2>
+  <p class="frame-meta">Казарма · На просмотре</p>
+  <div class="frame-links"><a href="assets/scene-09.jpg" download>Скачать кадр</a><a href="index.html#film/3/2">Читать</a></div>
+</article>
+<article>
+  <button class="picture" data-i="9" aria-label="Увеличить кадр 10"><img src="assets/scene-10.jpg" alt="Личное дело" width="941" height="1671" decoding="async"></button>
+  <h2><span class="frame-number">10</span>Личное дело</h2>
+  <p class="frame-meta">Казарма · На просмотре</p>
+  <div class="frame-links"><a href="assets/scene-10.jpg" download>Скачать кадр</a><a href="index.html#film/3/3">Читать</a></div>
+</article>
+<article>
+  <button class="picture" data-i="10" aria-label="Увеличить кадр 11"><img src="assets/scene-11.jpg" alt="Разговор с офицером" width="941" height="1671" decoding="async"></button>
+  <h2><span class="frame-number">11</span>Разговор с офицером</h2>
+  <p class="frame-meta">Казарма · На просмотре</p>
+  <div class="frame-links"><a href="assets/scene-11.jpg" download>Скачать кадр</a><a href="index.html#film/3/4">Читать</a></div>
+</article>
+<article>
+  <button class="picture" data-i="11" aria-label="Увеличить кадр 12"><img src="assets/scene-12.jpg" alt="В другую казарму" width="941" height="1672" decoding="async"></button>
+  <h2><span class="frame-number">12</span>В другую казарму</h2>
+  <p class="frame-meta">Казарма · На просмотре</p>
+  <div class="frame-links"><a href="assets/scene-12.jpg" download>Скачать кадр</a><a href="index.html#film/3/5">Читать</a></div>
+</article>
+<article>
+  <button class="picture" data-i="12" aria-label="Увеличить кадр 13"><img src="assets/scene-13.jpg" alt="Первый раунд" width="941" height="1672" decoding="async"></button>
+  <h2><span class="frame-number">13</span>Первый раунд</h2>
+  <p class="frame-meta">Испытание · На просмотре</p>
+  <div class="frame-links"><a href="assets/scene-13.jpg" download>Скачать кадр</a><a href="index.html#film/4/1">Читать</a></div>
+</article>
+<article>
+  <button class="picture" data-i="13" aria-label="Увеличить кадр 14"><img src="assets/scene-14.jpg" alt="Пауза перед вторым раундом" width="941" height="1672" decoding="async"></button>
+  <h2><span class="frame-number">14</span>Пауза перед вторым раундом</h2>
+  <p class="frame-meta">Испытание · На просмотре</p>
+  <div class="frame-links"><a href="assets/scene-14.jpg" download>Скачать кадр</a><a href="index.html#film/4/2">Читать</a></div>
+</article>
+<article>
+  <button class="picture" data-i="14" aria-label="Увеличить кадр 15"><img src="assets/scene-15.jpg" alt="Глухая защита" width="1086" height="1448" decoding="async"></button>
+  <h2><span class="frame-number">15</span>Глухая защита</h2>
+  <p class="frame-meta">Испытание · Согласовано</p>
+  <div class="frame-links"><a href="assets/scene-15.jpg" download>Скачать кадр</a><a href="index.html#film/4/3">Читать</a></div>
+</article>
+<article>
+  <button class="picture" data-i="15" aria-label="Увеличить кадр 16"><img src="assets/scene-16.jpg" alt="Время подумать" width="941" height="1672" decoding="async"></button>
+  <h2><span class="frame-number">16</span>Время подумать</h2>
+  <p class="frame-meta">Испытание · На просмотре</p>
+  <div class="frame-links"><a href="assets/scene-16.jpg" download>Скачать кадр</a><a href="index.html#film/4/4">Читать</a></div>
+</article>
+<article>
+  <button class="picture" data-i="16" aria-label="Увеличить кадр 17"><img src="assets/scene-17.jpg" alt="Беспокойная ночь" width="941" height="1672" decoding="async"></button>
+  <h2><span class="frame-number">17</span>Беспокойная ночь</h2>
+  <p class="frame-meta">Решение · На просмотре</p>
+  <div class="frame-links"><a href="assets/scene-17.jpg" download>Скачать кадр</a><a href="index.html#film/5/1">Читать</a></div>
+</article>
+<article>
+  <button class="picture" data-i="17" aria-label="Увеличить кадр 18"><img src="assets/scene-18.jpg" alt="Утро и другой офицер" width="941" height="1672" decoding="async"></button>
+  <h2><span class="frame-number">18</span>Утро и другой офицер</h2>
+  <p class="frame-meta">Решение · На просмотре</p>
+  <div class="frame-links"><a href="assets/scene-18.jpg" download>Скачать кадр</a><a href="index.html#film/5/2">Читать</a></div>
+</article>
+<article>
+  <button class="picture" data-i="18" aria-label="Увеличить кадр 19"><img src="assets/scene-19.jpg" alt="Дело не в страхе" width="916" height="1717" decoding="async"></button>
+  <h2><span class="frame-number">19</span>Дело не в страхе</h2>
+  <p class="frame-meta">Решение · На просмотре</p>
+  <div class="frame-links"><a href="assets/scene-19.jpg" download>Скачать кадр</a><a href="index.html#film/5/3">Читать</a></div>
+</article>
+<article>
+  <button class="picture" data-i="19" aria-label="Увеличить кадр 20"><img src="assets/scene-20.jpg" alt="Почему он отказался" width="916" height="1717" decoding="async"></button>
+  <h2><span class="frame-number">20</span>Почему он отказался</h2>
+  <p class="frame-meta">Решение · На просмотре</p>
+  <div class="frame-links"><a href="assets/scene-20.jpg" download>Скачать кадр</a><a href="index.html#film/5/4">Читать</a></div>
+</article>
+<article>
+  <button class="picture" data-i="20" aria-label="Увеличить кадр 21"><img src="assets/scene-21.jpg" alt="Возврат личного дела" width="916" height="1717" decoding="async"></button>
+  <h2><span class="frame-number">21</span>Возврат личного дела</h2>
+  <p class="frame-meta">Решение · На просмотре</p>
+  <div class="frame-links"><a href="assets/scene-21.jpg" download>Скачать кадр</a><a href="index.html#film/5/5">Читать</a></div>
+</article>
+<article>
+  <button class="picture" data-i="21" aria-label="Увеличить кадр 22"><img src="assets/scene-22.jpg" alt="Обмен джинсов" width="941" height="1671" decoding="async"></button>
+  <h2><span class="frame-number">22</span>Обмен джинсов</h2>
+  <p class="frame-meta">Переодевание · На просмотре</p>
+  <div class="frame-links"><a href="assets/scene-22.jpg" download>Скачать кадр</a><a href="index.html#film/6/1">Читать</a></div>
+</article>
+<article>
+  <button class="picture" data-i="22" aria-label="Увеличить кадр 23"><img src="assets/scene-23.jpg" alt="В штабе" width="941" height="1671" decoding="async"></button>
+  <h2><span class="frame-number">23</span>В штабе</h2>
+  <p class="frame-meta">Новое назначение · На просмотре</p>
+  <div class="frame-links"><a href="assets/scene-23.jpg" download>Скачать кадр</a><a href="index.html#film/7/1">Читать</a></div>
+</article>
+<article>
+  <button class="picture" data-i="23" aria-label="Увеличить кадр 24"><img src="assets/scene-24.jpg" alt="Подводник, скорее всего радист" width="941" height="1672" decoding="async"></button>
+  <h2><span class="frame-number">24</span>Подводник, скорее всего радист</h2>
+  <p class="frame-meta">Новое назначение · На просмотре</p>
+  <div class="frame-links"><a href="assets/scene-24.jpg" download>Скачать кадр</a><a href="index.html#film/7/2">Читать</a></div>
+</article>
+<article>
+  <button class="picture" data-i="24" aria-label="Увеличить кадр 25"><img src="assets/scene-25.jpg" alt="Реакция на назначение" width="941" height="1672" decoding="async"></button>
+  <h2><span class="frame-number">25</span>Реакция на назначение</h2>
+  <p class="frame-meta">Новое назначение · На просмотре</p>
+  <div class="frame-links"><a href="assets/scene-25.jpg" download>Скачать кадр</a><a href="index.html#film/7/3">Читать</a></div>
+</article>
+<article>
+  <button class="picture" data-i="25" aria-label="Увеличить кадр 26"><img src="assets/scene-26.jpg" alt="Стрижка" width="941" height="1671" decoding="async"></button>
+  <h2><span class="frame-number">26</span>Стрижка</h2>
+  <p class="frame-meta">Новое назначение · На просмотре</p>
+  <div class="frame-links"><a href="assets/scene-26.jpg" download>Скачать кадр</a><a href="index.html#film/7/4">Читать</a></div>
+</article>
+<article>
+  <button class="picture" data-i="26" aria-label="Увеличить кадр 27"><img src="assets/scene-27.jpg" alt="Выдача формы" width="941" height="1672" decoding="async"></button>
+  <h2><span class="frame-number">27</span>Выдача формы</h2>
+  <p class="frame-meta">Новое назначение · На просмотре</p>
+  <div class="frame-links"><a href="assets/scene-27.jpg" download>Скачать кадр</a><a href="index.html#film/7/5">Читать</a></div>
+</article>
+<article>
+  <button class="picture" data-i="27" aria-label="Увеличить кадр 28"><img src="assets/scene-28.jpg" alt="Поезд в Севастополь" width="941" height="1672" decoding="async"></button>
+  <h2><span class="frame-number">28</span>Поезд в Севастополь</h2>
+  <p class="frame-meta">Севастополь · На просмотре</p>
+  <div class="frame-links"><a href="assets/scene-28.jpg" download>Скачать кадр</a><a href="index.html#film/8/1">Читать</a></div>
+</article>
+<article>
+  <button class="picture" data-i="28" aria-label="Увеличить кадр 29"><img src="assets/scene-29.jpg" alt="Учебная часть" width="941" height="1672" decoding="async"></button>
+  <h2><span class="frame-number">29</span>Учебная часть</h2>
+  <p class="frame-meta">Севастополь · На просмотре</p>
+  <div class="frame-links"><a href="assets/scene-29.jpg" download>Скачать кадр</a><a href="index.html#film/8/2">Читать</a></div>
+</article>
+<article>
+  <button class="picture" data-i="29" aria-label="Увеличить кадр 30"><img src="assets/scene-30.jpg" alt="Первые итоги" width="941" height="1672" decoding="async"></button>
+  <h2><span class="frame-number">30</span>Первые итоги</h2>
+  <p class="frame-meta">Севастополь · На просмотре</p>
+  <div class="frame-links"><a href="assets/scene-30.jpg" download>Скачать кадр</a><a href="index.html#film/8/3">Читать</a></div>
+</article></main>
+<dialog aria-labelledby="viewer-title"><div class="viewer-top"><h2 id="viewer-title"></h2><button class="viewer-button" id="viewer-close" aria-label="Закрыть фотографию"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg></button></div><img id="large" alt=""><div class="controls"><button class="viewer-button" id="prev" aria-label="Предыдущий кадр"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m14 5-7 7 7 7"/></svg></button><span id="counter"></span><button class="viewer-button" id="next" aria-label="Следующий кадр"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button></div></dialog>
+<script>
+const items=[{"file":"assets/scene-01.jpg","title":"01 · Областной военкомат"},{"file":"assets/scene-02.jpg","title":"02 · Три года вдали от дома"},{"file":"assets/scene-03.jpg","title":"03 · В поезде"},{"file":"assets/scene-04.jpg","title":"04 · Разлука с домом"},{"file":"assets/scene-05.jpg","title":"05 · Впереди неизвестность"},{"file":"assets/scene-06.jpg","title":"06 · Ночное прибытие"},{"file":"assets/scene-07.jpg","title":"07 · Призывники со всей страны"},{"file":"assets/scene-08.jpg","title":"08 · Верхняя койка"},{"file":"assets/scene-09.jpg","title":"09 · Построения и списки"},{"file":"assets/scene-10.jpg","title":"10 · Личное дело"},{"file":"assets/scene-11.jpg","title":"11 · Разговор с офицером"},{"file":"assets/scene-12.jpg","title":"12 · В другую казарму"},{"file":"assets/scene-13.jpg","title":"13 · Первый раунд"},{"file":"assets/scene-14.jpg","title":"14 · Пауза перед вторым раундом"},{"file":"assets/scene-15.jpg","title":"15 · Глухая защита"},{"file":"assets/scene-16.jpg","title":"16 · Время подумать"},{"file":"assets/scene-17.jpg","title":"17 · Беспокойная ночь"},{"file":"assets/scene-18.jpg","title":"18 · Утро и другой офицер"},{"file":"assets/scene-19.jpg","title":"19 · Дело не в страхе"},{"file":"assets/scene-20.jpg","title":"20 · Почему он отказался"},{"file":"assets/scene-21.jpg","title":"21 · Возврат личного дела"},{"file":"assets/scene-22.jpg","title":"22 · Обмен джинсов"},{"file":"assets/scene-23.jpg","title":"23 · В штабе"},{"file":"assets/scene-24.jpg","title":"24 · Подводник, скорее всего радист"},{"file":"assets/scene-25.jpg","title":"25 · Реакция на назначение"},{"file":"assets/scene-26.jpg","title":"26 · Стрижка"},{"file":"assets/scene-27.jpg","title":"27 · Выдача формы"},{"file":"assets/scene-28.jpg","title":"28 · Поезд в Севастополь"},{"file":"assets/scene-29.jpg","title":"29 · Учебная часть"},{"file":"assets/scene-30.jpg","title":"30 · Первые итоги"}];
+const dialog=document.querySelector('dialog'),large=document.querySelector('#large'),title=document.querySelector('#viewer-title'),counter=document.querySelector('#counter');
+let current=0;
+function show(index){current=(index+items.length)%items.length;large.src=items[current].file;large.alt=items[current].title;title.textContent=items[current].title;counter.textContent=(current+1)+' / '+items.length;}
+document.querySelectorAll('[data-i]').forEach(button=>button.addEventListener('click',()=>{show(Number(button.dataset.i));dialog.showModal();}));
+document.querySelector('#prev').addEventListener('click',()=>show(current-1));
+document.querySelector('#next').addEventListener('click',()=>show(current+1));
+document.querySelector('#viewer-close').addEventListener('click',()=>dialog.close());
+document.addEventListener('keydown',event=>{if(!dialog.open)return;if(event.key==='ArrowRight'){event.preventDefault();show(current+1);}if(event.key==='ArrowLeft'){event.preventDefault();show(current-1);}});
+</script></body></html>
