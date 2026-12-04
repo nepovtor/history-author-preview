@@ -7,8 +7,9 @@
   <title>HIStory — история службы на флоте</title>
   <link rel="icon" type="image/png" sizes="32x32" href="icons/history-icon-v1-32.png">
   <link rel="apple-touch-icon" sizes="180x180" href="icons/history-icon-v1-180.png">
+  <link rel="manifest" href="manifest.webmanifest">
   <meta name="apple-mobile-web-app-title" content="HIStory">
-  <link rel="stylesheet" href="styles.css?v=8a0b57bd3d23">
+  <link rel="stylesheet" href="styles.css?v=eed190aabf65">
 <meta name="robots" content="noindex,nofollow"><meta name="description" content="HIStory — иллюстрированная первая глава личной истории службы."><style>.film-picture img[alt="Первый раунд"]{object-position:40% 28%}</style></head>
 <body>
   <svg class="icon-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>
@@ -34,8 +35,7 @@
       <div class="wordmark">HIStory<span class="red-star" aria-hidden="true">★</span></div>
       <p class="companion-subtitle">Интерактивная история<br>армейской службы</p>
       <div class="companion-rule"></div>
-      <p class="chapter-label">Глава 1 · Первые дни службы</p>
-      <nav id="desktop-chapters" class="desktop-chapters"></nav>
+      <nav id="desktop-nav" class="desktop-nav" aria-label="Разделы приложения"></nav><p class="chapter-label">Глава 1 · Первые дни службы</p><nav id="desktop-chapters" class="desktop-chapters"></nav>
       <p class="companion-foot">Минск · Симферополь · Севастополь<br>Ноябрь 1990</p>
     </aside>
     <div class="phone">
@@ -47,13 +47,15 @@
     </div>
   </div>
   <dialog id="menu-dialog" class="menu-dialog" aria-labelledby="menu-title"><div class="dialog-header"><h2 id="menu-title">HIStory</h2><button class="icon-button" data-close-dialog aria-label="Закрыть меню"><svg class="icon"><use href="#i-close"/></svg></button></div><div id="reading-actions"></div><a href="#chapters">Глава 1 · эпизоды <span>8</span></a><a href="#home" data-restart>Начать главу сначала</a><a href="#bookmarks">Мои закладки <svg class="icon"><use href="#i-mark"/></svg></a><a href="#settings">Настройки чтения <svg class="icon"><use href="#i-type"/></svg></a><p>История основана на воспоминаниях автора. При повторном начале заметки и закладки сохраняются.</p></dialog>
-  <dialog id="photo-dialog" class="photo-dialog"><button class="icon-button" data-close-dialog aria-label="Закрыть фотографию"><svg class="icon"><use href="#i-close"/></svg></button><img id="large-photo" alt=""><p id="photo-caption"></p></dialog>
+  <dialog id="photo-dialog" class="photo-dialog" aria-labelledby="photo-title"><h2 id="photo-title" class="sr-only">Фотография</h2><button class="icon-button" data-close-dialog aria-label="Закрыть фотографию"><svg class="icon"><use href="#i-close"/></svg></button><img id="large-photo" alt=""><p id="photo-caption"></p></dialog>
   <dialog id="restore-dialog" class="menu-dialog" aria-labelledby="restore-title"><div class="dialog-header"><h2 id="restore-title">Восстановить данные?</h2><button class="icon-button" data-close-dialog aria-label="Отменить восстановление"><svg class="icon"><use href="#i-close"/></svg></button></div><p id="restore-summary"></p><p>Текущий прогресс, закладки и заметки в этом браузере будут заменены данными из файла. Перед восстановлением можно скачать копию текущих данных.</p><button class="primary" data-restore-confirm>Восстановить</button><button class="text-link" data-close-dialog>Отмена</button></dialog>
   <div id="toast" role="status" aria-live="polite" hidden></div>
   <noscript>Для перехода между эпизодами включите JavaScript. Эта версия работает локально, без подключения к серверу.</noscript>
   <script src="vendor/simple-liquid-glass/liquid-glass-6.0.0.js"></script>
   <script src="glass.js?v=3edcdd8503f2"></script>
   <script src="story.js?v=782f37a6c3c4"></script>
-  <script src="app.js?v=18a4c3002319"></script>
+  <script src="storage.js?v=7ae57cab11fa"></script>
+  <script src="offline.js?v=afda2c7f7bfe"></script>
+  <script src="app.js?v=97781315926f"></script>
 </body>
 </html>
