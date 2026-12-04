@@ -1,0 +1,10 @@
+{
+  "name": "simple-liquid-glass",
+  "version": "6.0.0",
+  "source": "https://registry.npmjs.org/simple-liquid-glass/-/simple-liquid-glass-6.0.0.tgz",
+  "license": "MIT",
+  "integrity": "sha512-VeF1Xgl+pDtVbW5OlSLscBQhu3hdycNqMgEi30jO/7ikPXh3q+qNFweFADbkVec9dNM7sdOC1J/JYvjh3MBAiQ==",
+  "upstreamSha256": "70e157b57137a2c0bd92ad0ad49ca357795eaa3d851c51ac8b22e2bf7224d22d",
+  "derivative": "classic script wrapping unchanged upstream implementation; terminal ESM export removed for file:// compatibility",
+  "vendoredSha256": "30798b9394fd4bfe61127b723f80c496c646abd3618093f0d67b8312b0dba457"
+}

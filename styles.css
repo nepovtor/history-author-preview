@@ -191,3 +191,38 @@ svg.icon{width:20px;height:20px;stroke-width:1.5}
 @media(max-width:700px){.film-menu{top:calc(12px + env(safe-area-inset-top))}}
 
 .film{touch-action:pan-y pinch-zoom}.menu-dialog{max-height:calc(100dvh - 32px);overflow-y:auto}
+
+/* Liquid Glass: clear optical controls, warm naval tint, readable content. */
+:root{--glass-fill:#31453b66;--glass-accent:#a18b5d66;--glass-edge:#fff9e54d}
+.liquid-surface{position:relative;isolation:isolate;background:linear-gradient(155deg,#ffffff22,#ffffff05 48%,#00000012) var(--glass-fill);border-color:var(--glass-edge);border-top-color:#fffbed80;box-shadow:inset 0 1px 0 #ffffff38,inset 0 -1px 0 #00000014,0 4px 16px #07110b1c;backdrop-filter:blur(20px) saturate(135%);-webkit-backdrop-filter:blur(20px) saturate(135%)}
+.liquid-surface.has-liquid-optics{background:linear-gradient(155deg,#ffffff12,#ffffff02) #263b3033;backdrop-filter:none;-webkit-backdrop-filter:none}
+.liquid-optics,.liquid-still{position:absolute!important;inset:0;width:100%;height:100%;display:block;border-radius:inherit;pointer-events:none!important;z-index:-1;overflow:hidden}
+.liquid-still{background:linear-gradient(155deg,#ffffff1a,#ffffff06) #31453b88;backdrop-filter:blur(18px)}
+.liquid-still canvas{display:block;width:100%;height:100%}
+.primary{--glass-fill:#a18b5d66;color:#fff4db}
+.liquid-surface:is(.primary,.icon-button,.film-exit,.film-arrow,.film-next,.map-pin,.setting-buttons button){overflow:hidden}
+.app-header.liquid-surface{position:relative;z-index:2;border-radius:0;border-left:0;border-right:0;border-top:0}
+.bottom-nav.liquid-surface{position:absolute;border-radius:32px;overflow:hidden;--tab-index:0}
+.bottom-nav::before{content:"";position:absolute;left:4px;top:4px;bottom:4px;width:calc((100% - 8px)/5);border:1px solid #fff9e54d;border-radius:27px;background:linear-gradient(155deg,#fff8e22b,#fff8e20a);box-shadow:inset 0 1px #fff9e54d;transform:translateX(calc(var(--tab-index)*100%));z-index:0;pointer-events:none}
+.bottom-nav a{position:relative;z-index:1}.bottom-nav a[aria-current=page]{background:none;color:#fff2cf}
+.film-exit.liquid-surface,.film-menu.liquid-surface{position:absolute}
+.film-next{--glass-fill:#a18b5d77}
+.film-tap-hint{position:absolute;left:20px;right:20px;top:108px;pointer-events:none;z-index:3;font-size:12px;line-height:20px;text-align:right;color:#fff7e2;text-shadow:0 1px 5px #000;animation:tap-hint-out 4.5s both}
+.continue-card.liquid-surface{position:relative;background-color:#31413699}
+.menu-dialog.liquid-surface,.photo-dialog.liquid-surface{position:fixed;background-color:#1d3024c9;border-radius:28px;backdrop-filter:blur(28px) saturate(130%);-webkit-backdrop-filter:blur(28px) saturate(130%)}
+.menu-action.liquid-surface{background:transparent;border-radius:12px;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;padding-inline:8px}
+.menu-action[aria-pressed=true]{background:#e8d0a31a}
+.chapter-item.liquid-surface,.bonus-item.liquid-surface{background:#32423733;border-radius:12px;box-shadow:inset 0 1px #ffffff12;margin-bottom:8px;padding:12px}
+.chapter-item.current{background:#d3bc7d21;border-inline-start:2px solid var(--gold)}
+.bonus-item+.bonus-item{padding-top:12px}.bonus-item.liquid-surface h2{color:var(--cream)}
+.paper .primary.liquid-surface,.light-reading .reader .primary.liquid-surface{--glass-fill:#b69b6b55;--glass-edge:#75644955;color:#342d23}
+.diary-selector{--glass-fill:#31453baa;color:var(--cream)}
+@keyframes tap-hint-out{0%,75%{opacity:1}100%{opacity:0}}
+@media(prefers-reduced-motion:no-preference){.bottom-nav::before{transition:transform 420ms cubic-bezier(.22,1,.36,1)}}
+@media(max-width:700px){.film-tap-hint{top:calc(68px + env(safe-area-inset-top))}}
+@media(prefers-reduced-motion:reduce){.film-tap-hint{animation:none}}
+@media(prefers-reduced-transparency:reduce){.liquid-surface,.liquid-surface.has-liquid-optics{background:#28372f;backdrop-filter:none;-webkit-backdrop-filter:none;box-shadow:none}.primary,.film-next{background:#65553c}.menu-dialog.liquid-surface,.photo-dialog.liquid-surface{background:#25342b}.paper .primary.liquid-surface,.light-reading .reader .primary.liquid-surface{background:#d7c099}.bottom-nav::before{background:#d3bc7d26}}
+
+.map-pin.liquid-surface{position:absolute}
+
+.menu-dialog.has-liquid-optics,.photo-dialog.has-liquid-optics{backdrop-filter:none;-webkit-backdrop-filter:none}

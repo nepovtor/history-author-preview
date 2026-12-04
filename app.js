@@ -95,7 +95,7 @@ function updateFilmAdvance() {
   next.setAttribute('aria-label',more?'Прочитать дальше':next.dataset.nextLabel);
 }
 function header(title, sub='') { $('#header-title').textContent=title; $('#header-subtitle').textContent=sub; $('#header-subtitle').hidden=!sub; $('#header-back').innerHTML=icon(route==='home'?'anchor':'back'); $('#header-back').setAttribute('aria-label',route==='home'?'О приложении':['settings','diary'].includes(route)?'Вернуться к чтению':'На главный экран'); }
-function nav(active) { const links=[['home','История','home'],['map','Карта','map'],['diary','Дневник','book'],['archive','Архив','archive'],['bonus','Бонусы','star']]; $('.bottom-nav').innerHTML=links.map(([id,label,ic])=>`<a href="#${id}" ${active===id?'aria-current="page"':''}>${icon(ic)}<span>${label}</span></a>`).join(''); $('#desktop-chapters').innerHTML=STORY.map((s,i)=>`<a href="${filmLink(i)}" ${(route==='film'&&state.current===i)||readerIndex===i?'aria-current="page"':''}><span>${String(i+1).padStart(2,'0')}</span>${s.title}</a>`).join(''); }
+function nav(active) { const links=[['home','История','home'],['map','Карта','map'],['diary','Дневник','book'],['archive','Архив','archive'],['bonus','Бонусы','star']]; $('.bottom-nav').style.setProperty('--tab-index',Math.max(0,links.findIndex(([id])=>id===active))); $('.bottom-nav').innerHTML=links.map(([id,label,ic])=>`<a href="#${id}" ${active===id?'aria-current="page"':''}>${icon(ic)}<span>${label}</span></a>`).join(''); $('#desktop-chapters').innerHTML=STORY.map((s,i)=>`<a href="${filmLink(i)}" ${(route==='film'&&state.current===i)||readerIndex===i?'aria-current="page"':''}><span>${String(i+1).padStart(2,'0')}</span>${s.title}</a>`).join(''); }
 function progress(i) { if(state.completed.includes(i)) return 100; if(Number.isInteger(state.filmSteps[i])) return Math.round(state.filmSteps[i]/FILM_SCENES[i].length*100);return 0; }
 function home() { const i=state.current,s=STORY[i];return `<section class="home"><div class="home-art" aria-hidden="true"><img src="assets/cover-v1-737935930f.webp" alt=""></div><div class="home-copy"><h1 class="wordmark">HIStory<span class="red-star" aria-hidden="true">★</span></h1><p class="home-subtitle">Реальная история<br>службы на флоте</p><a class="primary" href="${readingLink()}"><span class="play-triangle" aria-hidden="true"></span>Начать читать</a></div><a class="continue-card" href="${readingLink()}">${s.image?`<img src="${s.image}" alt="">`:`<span class="continue-placeholder" aria-hidden="true">${i+1}</span>`}<div><small>Глава 1 · эпизод ${i+1} из 8</small><strong>${s.title}</strong><div class="progress-row"><div class="progress"><span style="width:${progress(i)}%"></span></div><em>${progress(i)}%</em></div></div>${icon('next')}</a><a class="home-chapters-link" href="#chapters">Глава 1 · Все эпизоды</a></section>`; }
 function chapterRows(indices) { return indices.map(i=>`<a class="chapter-item ${state.current===i?'current':''}" href="${filmLink(i)}"><span class="chapter-number">${String(i+1).padStart(2,'0')}</span><div><strong>${STORY[i].title}</strong><small>${STORY[i].date}</small></div>${icon(state.completed.includes(i)?'check':'next')}</a>`).join(''); }
@@ -152,7 +152,7 @@ function render() {
     default:html=`<section class="page"><h1 class="page-heading">Страница не найдена</h1><p class="intro">Откройте первую главу и выберите эпизод.</p><a class="primary" href="#chapters">К первой главе</a></section>`;header('HIStory');active='home';
   }
   const targetY=readerIndex===null?0:Number(state.offsets[readerIndex]?.y||0);
-  $('#screen').innerHTML=html;document.body.classList.toggle('film-mode',route==='film');nav(active);applySettings();$('#screen').scrollTop=0;$('#screen').focus({preventScroll:true});updateFilmAdvance();
+  $('#screen').innerHTML=html;document.body.classList.toggle('film-mode',route==='film');nav(active);applySettings();$('#screen').scrollTop=0;$('#screen').focus({preventScroll:true});updateFilmAdvance();window.historyGlass?.refresh();showTapHint();
   const restore=()=>{if(renderVersion!==version)return;$('#screen').scrollTop=Number.isFinite(targetY)?Math.max(0,targetY):0;requestAnimationFrame(()=>requestAnimationFrame(()=>{if(renderVersion===version)restoring=false;}));};
   const img=$('.reader-image');if(img&&!img.complete){img.addEventListener('load',restore,{once:true});img.addEventListener('error',restore,{once:true});}else restore();
   document.title=(route==='film'?STORY[state.current].title+' — ':readerIndex!==null?STORY[readerIndex].title+' — ':'')+'HIStory';
@@ -170,7 +170,8 @@ function snapshotPhone() {
     for(const property of style)layer.children[i].style.setProperty(property,style.getPropertyValue(property));
   });
   layer.querySelectorAll('[id]').forEach(node=>node.removeAttribute('id'));
-  const sourceNodes=[...phone.querySelectorAll('*')], copiedNodes=[...layer.querySelectorAll('*')];
+  const sourceNodes=[...phone.querySelectorAll('*:not(liquid-glass)')], copiedNodes=[...layer.querySelectorAll('*:not(liquid-glass)')];
+  window.historyGlass?.freezeSnapshot(phone,layer);
   phone.append(layer);
   sourceNodes.forEach((node,i)=>{copiedNodes[i].scrollTop=node.scrollTop;copiedNodes[i].scrollLeft=node.scrollLeft;});
   return layer;
@@ -296,21 +297,30 @@ document.addEventListener('keydown',e=>{
   if(e.defaultPrevented||e.repeat||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey||e.target.closest('input,textarea,select,[contenteditable="true"]')||document.querySelector('dialog[open]'))return;
   if(route==='film'&&(e.key==='ArrowRight'||e.key==='ArrowLeft')){e.preventDefault();stepFilm(e.key==='ArrowRight');}
 });
-let swipeStart=null;
+let tapStart=null,lastFilmTap=-Infinity,tapHintShown=false;
+function showTapHint(){
+  if(route!=='film'||tapHintShown)return;
+  tapHintShown=true;
+  const hint=document.createElement('span');hint.className='film-tap-hint';hint.textContent='Нажмите справа, чтобы продолжить';hint.setAttribute('aria-hidden','true');$('.film').append(hint);
+  setTimeout(()=>hint.remove(),4500);
+}
+const blockedTapTarget=target=>target.closest('a,button,input,textarea,select,dialog,.film-caption,.film-controls,h1');
 $('#screen').addEventListener('pointerdown',e=>{
-  swipeStart=null;
-  if(route!=='film'||!e.isPrimary||e.pointerType!=='touch'||e.target.closest('a,button,.film-caption')||document.querySelector('dialog[open]'))return;
+  tapStart=null;
+  if(route!=='film'||!e.isPrimary||(e.pointerType==='mouse'&&e.button!==0)||blockedTapTarget(e.target)||document.querySelector('dialog[open]')||screenMotion||getSelection()?.toString())return;
   const r=$('#screen').getBoundingClientRect();
-  if(e.clientX-r.left<28||r.right-e.clientX<28)return;
-  swipeStart={x:e.clientX,y:e.clientY,id:e.pointerId,time:performance.now(),hash:location.hash};
+  if(e.clientX<r.left+r.width/2||e.clientX>r.right-12)return;
+  tapStart={x:e.clientX,y:e.clientY,id:e.pointerId,time:performance.now(),hash:location.hash,moved:false};
+},{passive:true});
+$('#screen').addEventListener('pointermove',e=>{
+  if(tapStart?.id===e.pointerId&&Math.hypot(e.clientX-tapStart.x,e.clientY-tapStart.y)>12)tapStart.moved=true;
 },{passive:true});
 $('#screen').addEventListener('pointerup',e=>{
-  const start=swipeStart;swipeStart=null;
-  if(!start||start.id!==e.pointerId||start.hash!==location.hash||performance.now()-start.time>800)return;
-  const dx=e.clientX-start.x,dy=e.clientY-start.y;
-  if(Math.abs(dx)>=64&&Math.abs(dx)>Math.abs(dy)*1.5)stepFilm(dx<0);
+  const start=tapStart;tapStart=null;const now=performance.now();
+  if(!start||start.id!==e.pointerId||start.hash!==location.hash||start.moved||now-start.time>450||now-lastFilmTap<350||Math.hypot(e.clientX-start.x,e.clientY-start.y)>12||blockedTapTarget(e.target))return;
+  lastFilmTap=now;$('.film-tap-hint')?.remove();stepFilm(true);
 },{passive:true});
-$('#screen').addEventListener('pointercancel',()=>swipeStart=null,{passive:true});
+$('#screen').addEventListener('pointercancel',()=>tapStart=null,{passive:true});
 $('#restore-dialog').addEventListener('close',()=>{pendingRestore=null;backupReadVersion++;});
 window.addEventListener('resize',updateFilmAdvance);
 window.addEventListener('hashchange',navigate);window.addEventListener('pagehide',capturePosition);
