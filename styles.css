@@ -178,3 +178,16 @@ svg.icon{width:20px;height:20px;stroke-width:1.5}
   dialog[open]::backdrop{background:#080c0bc9}
   @starting-style{dialog[open]{opacity:0;transform:translateY(6px)}dialog[open]::backdrop{background:#080c0b00}}
 }
+
+/* Reading actions stay out of the story until the menu is opened. */
+.film-menu{position:absolute;right:16px;top:56px;z-index:3;--glass-fill:#233029cc}
+.menu-action{display:flex;width:100%;align-items:center;justify-content:space-between;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:16px 0;min-height:52px;font:inherit;font-size:15px;gap:12px;color:var(--cream)}
+.menu-action[aria-pressed="true"]{color:var(--gold)}
+.backup-settings{border-top:1px solid var(--line);padding-top:24px;margin:24px 0}
+.backup-settings .hint{line-height:1.55}.backup-settings button{width:100%}.backup-settings .text-link{background:none;cursor:pointer}
+#restore-dialog .dialog-header{gap:12px}#restore-dialog h2{font-size:21px}
+#restore-dialog .primary{width:100%}#restore-dialog>.text-link{display:block;width:100%;background:none;color:var(--gold);cursor:pointer}
+#restore-dialog>p{line-height:1.55}#restore-dialog::backdrop{background:#080c0bc9}
+@media(max-width:700px){.film-menu{top:calc(12px + env(safe-area-inset-top))}}
+
+.film{touch-action:pan-y pinch-zoom}.menu-dialog{max-height:calc(100dvh - 32px);overflow-y:auto}

@@ -8,7 +8,7 @@
   <link rel="icon" type="image/png" sizes="32x32" href="icons/history-icon-v1-32.png">
   <link rel="apple-touch-icon" sizes="180x180" href="icons/history-icon-v1-180.png">
   <meta name="apple-mobile-web-app-title" content="HIStory">
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="styles.css?v=52b970772ae5">
 <meta name="robots" content="noindex,nofollow"><meta name="description" content="HIStory — иллюстрированная первая глава личной истории службы."><style>.film-picture img[alt="Первый раунд"]{object-position:40% 28%}</style></head>
 <body>
   <svg class="icon-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>
@@ -46,11 +46,12 @@
       <div class="home-indicator" aria-hidden="true"></div>
     </div>
   </div>
-  <dialog id="menu-dialog" class="menu-dialog"><div class="dialog-header"><h2>HIStory</h2><button class="icon-button" data-close-dialog aria-label="Закрыть меню"><svg class="icon"><use href="#i-close"/></svg></button></div><a href="#chapters">Глава 1 · эпизоды <span>8</span></a><a href="#home" data-restart>Начать главу сначала</a><a href="#bookmarks">Мои закладки <svg class="icon"><use href="#i-mark"/></svg></a><a href="#settings">Настройки чтения <svg class="icon"><use href="#i-type"/></svg></a><p>История основана на воспоминаниях автора. При повторном начале заметки и закладки сохраняются.</p></dialog>
+  <dialog id="menu-dialog" class="menu-dialog" aria-labelledby="menu-title"><div class="dialog-header"><h2 id="menu-title">HIStory</h2><button class="icon-button" data-close-dialog aria-label="Закрыть меню"><svg class="icon"><use href="#i-close"/></svg></button></div><div id="reading-actions"></div><a href="#chapters">Глава 1 · эпизоды <span>8</span></a><a href="#home" data-restart>Начать главу сначала</a><a href="#bookmarks">Мои закладки <svg class="icon"><use href="#i-mark"/></svg></a><a href="#settings">Настройки чтения <svg class="icon"><use href="#i-type"/></svg></a><p>История основана на воспоминаниях автора. При повторном начале заметки и закладки сохраняются.</p></dialog>
   <dialog id="photo-dialog" class="photo-dialog"><button class="icon-button" data-close-dialog aria-label="Закрыть фотографию"><svg class="icon"><use href="#i-close"/></svg></button><img id="large-photo" alt=""><p id="photo-caption"></p></dialog>
+  <dialog id="restore-dialog" class="menu-dialog" aria-labelledby="restore-title"><div class="dialog-header"><h2 id="restore-title">Восстановить данные?</h2><button class="icon-button" data-close-dialog aria-label="Отменить восстановление"><svg class="icon"><use href="#i-close"/></svg></button></div><p id="restore-summary"></p><p>Текущий прогресс, закладки и заметки в этом браузере будут заменены данными из файла. Перед восстановлением можно скачать копию текущих данных.</p><button class="primary" data-restore-confirm>Восстановить</button><button class="text-link" data-close-dialog>Отмена</button></dialog>
   <div id="toast" role="status" aria-live="polite" hidden></div>
   <noscript>Для перехода между эпизодами включите JavaScript. Эта версия работает локально, без подключения к серверу.</noscript>
   <script src="story.js?v=782f37a6c3c4"></script>
-  <script src="app.js?v=3ab54484f336"></script>
+  <script src="app.js?v=9fc05b2f9068"></script>
 </body>
 </html>

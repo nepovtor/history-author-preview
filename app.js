@@ -33,21 +33,35 @@ const FILM_SCENES=STORY.map((s,i)=>FILM_STARTS[i].map((paragraph,n)=>{
   const endParagraph=FILM_STARTS[i][n+1]??s.text.length;
   return {paragraph,endParagraph,text:s.text.slice(paragraph,endParagraph).join('\n\n')};
 }));
-let storageOK = true;
+let storageOK = true,loadWarning='';
 let saved = {};
-try { saved = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch { storageOK = false; }
+try { saved = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch(error) {if(error instanceof SyntaxError)loadWarning='Сохранение повреждено. Восстановите резервную копию в настройках.';else storageOK=false;}
 const validIndex = n => Number.isInteger(n) && n >= 0 && n < STORY.length;
-const state = {
-  current: validIndex(saved.current) ? saved.current : 0,
-  completed: Array.isArray(saved.completed) ? [...new Set(saved.completed.filter(validIndex))] : [],
-  bookmarks: Array.isArray(saved.bookmarks) ? [...new Set(saved.bookmarks.filter(validIndex))] : [],
-  offsets: saved.offsets && typeof saved.offsets === 'object' ? saved.offsets : {},
-  notes: saved.notes && typeof saved.notes === 'object' ? saved.notes : {},
-  filmSteps: saved.filmSteps && typeof saved.filmSteps === 'object' ? saved.filmSteps : {},
-  filmVersion: 3,
-  fontSize: [16,18,20,22,24].includes(saved.fontSize) ? saved.fontSize : 18,
-  theme: saved.theme === 'light' ? 'light' : 'dark'
-};
+const record = value => value && typeof value === 'object' && !Array.isArray(value);
+function validReadingRoute(value) {
+  if(typeof value !== 'string')return false;
+  const match=value.match(/^#(film|chapter)\/(\d+)(?:\/(\d+))?$/);
+  if(!match)return false;
+  const i=Number(match[2])-1;
+  return validIndex(i)&&(match[1]==='chapter'?!match[3]:Number(match[3])>=1&&Number(match[3])<=FILM_SCENES[i].length);
+}
+function cleanState(data) {
+  data=record(data)?data:{};
+  const indices=value=>Array.isArray(value)?[...new Set(value.filter(validIndex))]:[];
+  const entries=(value,accept,convert=x=>x)=>Object.fromEntries(record(value)?Object.entries(value).filter(([key,v])=>validIndex(Number(key))&&String(Number(key))===key&&accept(v,Number(key))).map(([key,v])=>[key,convert(v,Number(key))]):[]);
+  return {
+    current:validIndex(data.current)?data.current:0,
+    completed:indices(data.completed),bookmarks:indices(data.bookmarks),
+    offsets:entries(data.offsets,v=>record(v)&&Number.isFinite(v.y)&&v.y>=0,v=>({y:Math.min(v.y,1e7),ratio:Number.isFinite(v.ratio)?Math.max(0,Math.min(1,v.ratio)):0})),
+    notes:entries(data.notes,v=>typeof v==='string',v=>v.slice(0,10000)),
+    filmSteps:entries(data.filmSteps,v=>Number.isInteger(v)&&v>=0,(v,i)=>data.filmVersion===3?Math.min(v,FILM_SCENES[i].length-1):v),
+    resumeSteps:entries(data.resumeSteps,v=>Number.isInteger(v)&&v>=0,(v,i)=>Math.min(v,FILM_SCENES[i].length-1)),
+    lastRead:validReadingRoute(data.lastRead)?data.lastRead:null,
+    filmVersion:3,fontSize:[16,18,20,22,24].includes(data.fontSize)?data.fontSize:18,
+    theme:data.theme==='light'?'light':'dark'
+  };
+}
+const state=cleanState(saved);
 if(Object.keys(saved).length&&saved.filmVersion!==3) {
   // Earlier saves counted either original paragraphs or 80-character chunks.
   const oldParagraphs=saved.filmVersion===2?STORY.map(s=>s.text.flatMap((text,paragraph)=>legacyFilmParts(text).map(()=>paragraph))):null;
@@ -65,13 +79,14 @@ if(Object.keys(saved).length&&saved.filmVersion!==3) {
     history.replaceState(null,'',location.pathname+location.search+`#film/${i+1}/${sceneForOldStep(i,Number(match[2])-1)+1}`);
   }
 }
+function readingLink() {return state.lastRead||filmLink(state.current);}
 let route = '', readerIndex = null, scrollFrame = 0, toastTimer, restoring = false, renderVersion = 0;
 function toast(message) { $('#toast').textContent = message; $('#toast').hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { $('#toast').hidden = true; }, 3000); }
-function persist() { try { localStorage.setItem(KEY, JSON.stringify(state)); return true; } catch { if(storageOK) toast('Браузер не разрешил сохранение. Данные доступны до закрытия страницы.'); storageOK=false; return false; } }
-function restartStory() { cancelAnimationFrame(scrollFrame); readerIndex=null; state.current=0; state.completed=[]; state.filmSteps={}; state.offsets={}; persist(); if(location.hash==='#home')render(); else location.hash='home'; }
+function persist() { try { localStorage.setItem(KEY, JSON.stringify(state)); storageOK=true; return true; } catch { if(storageOK) toast('Браузер не разрешил сохранение. Данные доступны до закрытия страницы.'); storageOK=false; return false; } }
+function restartStory() { cancelAnimationFrame(scrollFrame); readerIndex=null; state.current=0; state.completed=[]; state.filmSteps={}; state.resumeSteps={}; state.lastRead=null; state.offsets={}; persist(); if(location.hash==='#home')render(); else location.hash='home'; }
 function applySettings() { document.documentElement.style.setProperty('--reader-size',state.fontSize+'px'); document.body.classList.toggle('light-reading',state.theme==='light'); }
 function chapterLink(i) { return '#chapter/'+(i+1); }
-function filmLink(i, step) { const scene=step ?? (Number.isInteger(state.filmSteps[i]) ? Math.min(FILM_SCENES[i].length-1,Math.max(0,state.filmSteps[i])) : 0); return '#film/'+(i+1)+'/'+(scene+1); }
+function filmLink(i, step) { const remembered=state.resumeSteps[i]??state.filmSteps[i]; const scene=step ?? (Number.isInteger(remembered) ? Math.min(FILM_SCENES[i].length-1,Math.max(0,remembered)) : 0); return '#film/'+(i+1)+'/'+(scene+1); }
 function updateFilmAdvance() {
   const caption=$('.film-caption'),next=$('.film-next');
   if(!caption||!next)return;
@@ -79,10 +94,10 @@ function updateFilmAdvance() {
   next.classList.toggle('film-read-more',more);
   next.setAttribute('aria-label',more?'Прочитать дальше':next.dataset.nextLabel);
 }
-function header(title, sub='') { $('#header-title').textContent=title; $('#header-subtitle').textContent=sub; $('#header-subtitle').hidden=!sub; $('#header-back').innerHTML=icon(route==='home'?'anchor':'back'); $('#header-back').setAttribute('aria-label',route==='home'?'О приложении':'На главный экран'); }
+function header(title, sub='') { $('#header-title').textContent=title; $('#header-subtitle').textContent=sub; $('#header-subtitle').hidden=!sub; $('#header-back').innerHTML=icon(route==='home'?'anchor':'back'); $('#header-back').setAttribute('aria-label',route==='home'?'О приложении':['settings','diary'].includes(route)?'Вернуться к чтению':'На главный экран'); }
 function nav(active) { const links=[['home','История','home'],['map','Карта','map'],['diary','Дневник','book'],['archive','Архив','archive'],['bonus','Бонусы','star']]; $('.bottom-nav').innerHTML=links.map(([id,label,ic])=>`<a href="#${id}" ${active===id?'aria-current="page"':''}>${icon(ic)}<span>${label}</span></a>`).join(''); $('#desktop-chapters').innerHTML=STORY.map((s,i)=>`<a href="${filmLink(i)}" ${(route==='film'&&state.current===i)||readerIndex===i?'aria-current="page"':''}><span>${String(i+1).padStart(2,'0')}</span>${s.title}</a>`).join(''); }
 function progress(i) { if(state.completed.includes(i)) return 100; if(Number.isInteger(state.filmSteps[i])) return Math.round(state.filmSteps[i]/FILM_SCENES[i].length*100);return 0; }
-function home() { const i=state.current,s=STORY[i];return `<section class="home"><div class="home-art" aria-hidden="true"><img src="assets/cover-v1-737935930f.webp" alt=""></div><div class="home-copy"><h1 class="wordmark">HIStory<span class="red-star" aria-hidden="true">★</span></h1><p class="home-subtitle">Реальная история<br>службы на флоте</p><a class="primary" href="${filmLink(i)}"><span class="play-triangle" aria-hidden="true"></span>Начать читать</a></div><a class="continue-card" href="${filmLink(i)}">${s.image?`<img src="${s.image}" alt="">`:`<span class="continue-placeholder" aria-hidden="true">${i+1}</span>`}<div><small>Глава 1 · эпизод ${i+1} из 8</small><strong>${s.title}</strong><div class="progress-row"><div class="progress"><span style="width:${progress(i)}%"></span></div><em>${progress(i)}%</em></div></div>${icon('next')}</a><a class="home-chapters-link" href="#chapters">Глава 1 · Все эпизоды</a></section>`; }
+function home() { const i=state.current,s=STORY[i];return `<section class="home"><div class="home-art" aria-hidden="true"><img src="assets/cover-v1-737935930f.webp" alt=""></div><div class="home-copy"><h1 class="wordmark">HIStory<span class="red-star" aria-hidden="true">★</span></h1><p class="home-subtitle">Реальная история<br>службы на флоте</p><a class="primary" href="${readingLink()}"><span class="play-triangle" aria-hidden="true"></span>Начать читать</a></div><a class="continue-card" href="${readingLink()}">${s.image?`<img src="${s.image}" alt="">`:`<span class="continue-placeholder" aria-hidden="true">${i+1}</span>`}<div><small>Глава 1 · эпизод ${i+1} из 8</small><strong>${s.title}</strong><div class="progress-row"><div class="progress"><span style="width:${progress(i)}%"></span></div><em>${progress(i)}%</em></div></div>${icon('next')}</a><a class="home-chapters-link" href="#chapters">Глава 1 · Все эпизоды</a></section>`; }
 function chapterRows(indices) { return indices.map(i=>`<a class="chapter-item ${state.current===i?'current':''}" href="${filmLink(i)}"><span class="chapter-number">${String(i+1).padStart(2,'0')}</span><div><strong>${STORY[i].title}</strong><small>${STORY[i].date}</small></div>${icon(state.completed.includes(i)?'check':'next')}</a>`).join(''); }
 function chapters() { return `<section class="page"><h1 class="page-heading">Главы истории</h1><div class="chapter-open"><span>Глава 1 · доступна</span><h2>Первые дни службы</h2><p>Минск · Симферополь · Севастополь</p><small>Просмотрено ${state.completed.length} из 8 эпизодов</small></div><div class="chapter-locked" aria-label="Следующие главы закрыты"><strong>Следующие главы</strong><span>Пока закрыты</span></div><h2 class="section-heading">Эпизоды первой главы</h2><div class="chapter-list">${chapterRows(STORY.map((_,i)=>i))}</div></section>`; }
 function film(i, step) {
@@ -91,12 +106,13 @@ function film(i, step) {
   const approved=s.frames?.[scene.paragraph];
   const artwork=approved?.src??(showSparring?'assets/sparring-03067b2ee9.webp':i===0&&scene.paragraph>=2?'assets/train-5733dda75a.webp':i===7?'assets/map-v1-4d37c1c241.webp':null);
   const artLabel=approved?.alt??(showSparring?'Автор в защите во втором раунде':i===0&&step>=2?'Герой в поезде':i===7?'Иллюстрация маршрута к Севастополю':'');
-  const back=step>0?filmLink(i,step-1):'#chapters';
+  const back=step>0?filmLink(i,step-1):i>0?filmLink(i-1,FILM_SCENES[i-1].length-1):'#chapters';
   const nextLabel=step+1===count?(i===3?'Выбрать интересующую тему':i===7?'Завершить эпизод':'Следующий эпизод'):'Следующий фрагмент';
   return `<section class="film ${artwork?'':'film-text-only'}" aria-label="Эпизод ${i+1}: ${s.title}">
     <div class="film-picture ${artwork?'':'film-no-picture'} ${showSparring?'film-sparring':''}" ${artwork?'':'role="img" aria-label="Место для кадра эпизода"'}>${artwork?`<img src="${artwork}" alt="${artLabel}">`:'<span>Место для кадра</span>'}</div>
     <div class="film-overlay">
       <a class="film-exit" href="#chapters">${icon('back')} Все эпизоды</a>
+      <button class="icon-button film-menu" data-open-menu aria-controls="menu-dialog" aria-label="Меню чтения" aria-haspopup="dialog">${icon('menu')}</button>
       <h1>${s.title}</h1>
       <p class="film-caption" tabindex="0" aria-label="Текст фрагмента">${esc(scene.text)}</p>
       <div class="film-track" role="progressbar" aria-valuemin="0" aria-valuemax="${count}" aria-valuenow="${step+1}" aria-label="Фрагмент ${step+1} из ${count}"><span style="width:${(step+1)/count*100}%"></span></div>
@@ -111,14 +127,14 @@ function diary(i) {const s=STORY[i];return `<section class="paper-wrap"><select 
 function archive() {return `<section class="page"><h1 class="page-heading">Личный архив</h1><p class="intro">Фотографии, которые сохранил автор.</p><div class="archive-list">${ARCHIVE.map((a,i)=>`<button class="archive-item" data-photo="${i}"><img src="${a.src}" alt="${esc(a.title)}"><h2>${a.title}</h2><p>${a.caption}</p></button>`).join('')}</div></section>`; }
 function bonus() {return `<section class="page"><h1 class="page-heading">Бонусы</h1><p class="intro">Детали, которые остаются за кадром.</p><a class="bonus-item" href="#uniform">${icon('anchor')}<h2>Из гражданской одежды — в форму</h2><p>Стрижка, тельняшки, бескозырка и зимний комплект.</p></a><a class="bonus-item" href="#bookmarks">${icon('mark')}<h2>Мои закладки</h2><p>Вернуться к сохранённым эпизодам.</p></a><a class="bonus-item" href="#about">${icon('book')}<h2>Об этой истории</h2><p>Личный рассказ, фотографии и уточнения автора.</p></a></section>`; }
 function uniform() {return `<section class="page"><h1 class="page-heading">Морская форма</h1><p class="intro">Комплект, который выдали после назначения.</p><img src="assets/uniform-e956d925dc.webp" alt="Лист героя после стрижки: рабочая, парадная и зимняя форма" style="width:100%;border-radius:6px"><p class="hint" style="margin-top:12px">Иллюстрация по фотографиям автора.</p><div class="prose"><p>Три тельняшки, тёмно-синие роба и брюки, ремень с морской пряжкой, чёрная морская пилотка, четыре пары носков и ботинки.</p><p>Также — парадная форма с бескозыркой, бушлат и гюйс. На ленте бескозырки: «Балтийский флот».</p><p>В Севастополь отправились в парадной форме моряка.</p></div><a class="primary" href="${filmLink(6)}">Смотреть эпизод «Новое назначение»</a></section>`; }
-function settings() {return `<section class="page"><h1 class="page-heading">Настройки чтения</h1><div class="settings-row"><label for="font-range">Размер текста: <span id="font-value">${state.fontSize}</span> px</label><input id="font-range" type="range" min="16" max="24" step="2" value="${state.fontSize}"></div><div class="settings-row"><label>Страница истории</label><div class="setting-buttons"><button data-theme="dark" aria-pressed="${state.theme==='dark'}">Тёмная</button><button data-theme="light" aria-pressed="${state.theme==='light'}">Бумажная</button></div></div><p class="prose">Жизнь полна приключений. Главное, чтобы приключения хорошо заканчивались.</p><a class="primary" href="${chapterLink(state.current)}">Вернуться к чтению</a></section>`; }
+function settings() {return `<section class="page"><h1 class="page-heading">Настройки чтения</h1><div class="settings-row"><label for="font-range">Размер текста: <span id="font-value">${state.fontSize}</span> px</label><input id="font-range" type="range" min="16" max="24" step="2" value="${state.fontSize}"></div><div class="settings-row"><label>Фон полного текста</label><div class="setting-buttons"><button data-theme="dark" aria-pressed="${state.theme==='dark'}">Тёмная</button><button data-theme="light" aria-pressed="${state.theme==='light'}">Бумажная</button></div></div><p class="hint">Размер текста меняется и на кадрах, и в полном тексте истории.</p><section class="backup-settings" aria-labelledby="backup-heading"><h2 id="backup-heading" class="section-heading">Мои данные</h2><p class="hint">Прогресс, закладки и заметки хранятся в этом браузере. Скачайте копию, чтобы перенести их на другое устройство.</p><button class="primary" data-backup-export>${icon('download')}Скачать резервную копию</button><button class="text-link" data-backup-import>Восстановить из файла</button><input id="backup-file" type="file" accept="application/json,.json" hidden><p id="backup-status" role="status" class="hint"></p></section><a class="primary" data-reading-return href="${readingLink()}">Вернуться к чтению</a></section>`; }
 function about() {return `<section class="page"><h1 class="page-heading">Об этой истории</h1><div class="prose"><p>HIStory — личные воспоминания о первых днях службы в Военно-морском флоте СССР.</p><p>Первая глава разделена на восемь эпизодов. Пунктуация исправлена для удобства чтения. Дополнения и даты сверены с уточнениями автора; дополнительные пояснения доступны внутри эпизодов.</p><p>Сейчас фильм представлен последовательностью экранов с текстом рассказчика и утверждёнными иллюстрациями. Голос автора и анимированные сцены будут отдельным этапом.</p></div><p class="hint">Обложка воспроизводит художественный макет. В части эпизодов используются утверждённые иллюстрации; архивные фотографии вынесены в «Архив». Подводная служба в этой главе ещё не началась.</p><a class="primary" href="#chapters">Открыть историю</a></section>`; }
 function capturePosition() { if(readerIndex===null||restoring)return;const el=$('#screen'),max=el.scrollHeight-el.clientHeight; state.offsets[readerIndex]={y:el.scrollTop,ratio:max>0?el.scrollTop/max:0};persist(); }
 function render() {
   capturePosition();cancelAnimationFrame(scrollFrame);restoring=true;const version=++renderVersion;
   const parts=location.hash.slice(1).split('/');route=parts[0]||'home';readerIndex=null;let html,active=route;
-  if(route==='chapter') {const i=Number(parts[1])-1;if(validIndex(i)){readerIndex=i;state.current=i;persist();html=reader(i);header('Глава 1',STORY[i].title);active='home';}else{route='chapters';}}
-  if(route==='film') {const i=Number(parts[1])-1, step=Number(parts[2])-1;if(validIndex(i)&&Number.isInteger(step)&&step>=0&&step<FILM_SCENES[i].length){state.current=i;state.filmSteps[i]=Math.max(Number.isInteger(state.filmSteps[i])?state.filmSteps[i]:0,step);persist();html=film(i,step);header('Эпизод '+(i+1),STORY[i].title);active='home';}else{route='chapters';}}
+  if(route==='chapter') {const i=Number(parts[1])-1;if(validIndex(i)){readerIndex=i;state.current=i;state.lastRead=chapterLink(i);persist();html=reader(i);header('Глава 1',STORY[i].title);active='home';}else{route='chapters';}}
+  if(route==='film') {const i=Number(parts[1])-1, step=Number(parts[2])-1;if(validIndex(i)&&Number.isInteger(step)&&step>=0&&step<FILM_SCENES[i].length){state.current=i;state.lastRead=filmLink(i,step);state.resumeSteps[i]=step;state.filmSteps[i]=Math.max(Number.isInteger(state.filmSteps[i])?state.filmSteps[i]:0,step);persist();html=film(i,step);header('Эпизод '+(i+1),STORY[i].title);active='home';}else{route='chapters';}}
   if(!html)switch(route){
     case 'home':html=home();header('HIStory','Личная история службы');break;
     case 'chapters':html=chapters();header('Главы истории');active='home';break;
@@ -182,7 +198,66 @@ function navigate() {
 reducedMotion.addEventListener('change',()=>{
   if(reducedMotion.matches)navigate();
 });
-function downloadNotes(){const notes=STORY.map((s,i)=>({s,n:state.notes[i]})).filter(x=>typeof x.n==='string'&&x.n.trim());if(!notes.length){toast('Сначала добавьте заметку в дневник.');return;}const text='Мои заметки — HIStory\n\n'+notes.map(({s,n})=>s.title+'\n'+s.date+'\n\n'+n).join('\n\n————\n\n');const url=URL.createObjectURL(new Blob([text],{type:'text/plain;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='HIStory-мои-заметки.txt';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+function updateReadingMenu() {
+  const i=state.current,context=route==='film'||route==='chapter';
+  $('#menu-dialog > a[href="#settings"]').hidden=context;
+  $('#reading-actions').innerHTML=context?`<button class="menu-action" data-bookmark="${i}" aria-pressed="${state.bookmarks.includes(i)}">${state.bookmarks.includes(i)?'Убрать закладку':'Добавить закладку'} ${icon('mark')}</button><a class="menu-action" data-full-text href="${route==='film'?chapterLink(i):filmLink(i)}">${route==='film'?'Полный текст эпизода':'Читать с иллюстрациями'} ${icon('book')}</a><a class="menu-action" href="#diary/${i+1}">Заметка к эпизоду ${icon('book')}</a><a class="menu-action" href="#settings">Настройки чтения ${icon('type')}</a>`:`<a class="menu-action" href="${readingLink()}">Продолжить чтение ${icon('next')}</a>`;
+}
+function openReadingMenu() {updateReadingMenu();$('#menu-dialog').showModal();}
+function toggleBookmark(i) {
+  if(!validIndex(i))return;
+  const n=state.bookmarks.indexOf(i);
+  if(n<0)state.bookmarks.push(i);else state.bookmarks.splice(n,1);
+  persist();
+  document.querySelectorAll(`[data-bookmark="${i}"]`).forEach(button=>{
+    button.classList.toggle('is-bookmarked',n<0);button.setAttribute('aria-pressed',String(n<0));
+    button.setAttribute('aria-label',n<0?'Убрать закладку':'Добавить закладку');
+    if(button.classList.contains('menu-action'))button.innerHTML=(n<0?'Убрать закладку':'Добавить закладку')+' '+icon('mark');
+  });
+  toast(n<0?'Эпизод добавлен в закладки':'Закладка убрана');
+}
+function downloadText(text,name,type='text/plain;charset=utf-8') {
+  const url=URL.createObjectURL(new Blob([text],{type})),a=document.createElement('a');
+  a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+function exportBackup() {
+  capturePosition();
+  downloadText(JSON.stringify({app:'HIStory',version:1,exportedAt:new Date().toISOString(),state},null,2),'HIStory-резервная-копия.json','application/json');
+}
+function validateBackup(data) {
+  if(!record(data)||data.app!=='HIStory'||data.version!==1||!record(data.state))throw Error('Это не резервная копия HIStory поддерживаемой версии.');
+  const d=data.state, indexEntries=(v,test)=>record(v)&&Object.entries(v).every(([key,value])=>validIndex(Number(key))&&String(Number(key))===key&&test(value,Number(key)));
+  const indices=v=>Array.isArray(v)&&v.length<=8&&v.every(validIndex);
+  if(!validIndex(d.current)||d.filmVersion!==3||!indices(d.completed)||!indices(d.bookmarks)||
+    !indexEntries(d.notes,v=>typeof v==='string'&&v.length<=10000)||
+    !indexEntries(d.filmSteps,(v,i)=>Number.isInteger(v)&&v>=0&&v<FILM_SCENES[i].length)||
+    !indexEntries(d.resumeSteps,(v,i)=>Number.isInteger(v)&&v>=0&&v<FILM_SCENES[i].length)||
+    !indexEntries(d.offsets,v=>record(v)&&Number.isFinite(v.y)&&v.y>=0&&v.y<=1e7&&Number.isFinite(v.ratio)&&v.ratio>=0&&v.ratio<=1)||
+    !(d.lastRead===null||(validReadingRoute(d.lastRead)&&Number(d.lastRead.split('/')[1])-1===d.current))||![16,18,20,22,24].includes(d.fontSize)||!['dark','light'].includes(d.theme))throw Error('В файле есть некорректные данные чтения.');
+  return cleanState(d);
+}
+let pendingRestore=null,backupReadVersion=0;
+async function readBackup(file) {
+  const version=++backupReadVersion,status=$('#backup-status');status.textContent='';pendingRestore=null;
+  if(!file)return;
+  try {
+    if(file.size>512*1024)throw Error('Файл больше 512 КБ. Выберите резервную копию HIStory.');
+    const candidate=validateBackup(JSON.parse(await file.text()));
+    if(version!==backupReadVersion||!status.isConnected)return;
+    pendingRestore=candidate;
+    $('#restore-summary').textContent=`Эпизодов просмотрено: ${candidate.completed.length}. Закладок: ${candidate.bookmarks.length}. Заметок: ${Object.values(candidate.notes).filter(n=>n.trim()).length}.`;
+    $('#restore-dialog').showModal();
+  } catch(error) {if(version===backupReadVersion&&status.isConnected)status.textContent='Не удалось восстановить: '+(error instanceof SyntaxError?'файл не содержит корректный JSON.':error.message);}
+}
+function restoreBackup() {
+  if(!pendingRestore)return;
+  cancelAnimationFrame(scrollFrame);readerIndex=null;
+  Object.assign(state,pendingRestore);pendingRestore=null;
+  const ok=persist();$('#restore-dialog').close();
+  if(location.hash==='#home')navigate();else location.hash='home';
+  toast(ok?'Прогресс, закладки и заметки восстановлены.':'Копия открыта. Сохранение в этом браузере недоступно.');
+}
+function downloadNotes(){const notes=STORY.map((s,i)=>({s,n:state.notes[i]})).filter(x=>typeof x.n==='string'&&x.n.trim());if(!notes.length){toast('Сначала добавьте заметку в дневник.');return;}const text='Мои заметки — HIStory\n\n'+notes.map(({s,n})=>s.title+'\n'+s.date+'\n\n'+n).join('\n\n————\n\n');downloadText(text,'HIStory-мои-заметки.txt');}
 document.addEventListener('click',e=>{
   const target=e.target.closest('button,a');if(!target)return;
   if(target.matches('[data-close-dialog]')){target.closest('dialog').close();return;}
@@ -198,17 +273,45 @@ document.addEventListener('click',e=>{
   }
   if(target.closest('#menu-dialog')&&target.tagName==='A')$('#menu-dialog').close();
   if(target.matches('[data-complete]')){const i=Number(target.dataset.complete);if(!state.completed.includes(i))state.completed.push(i);persist();}
-  if(target.matches('[data-bookmark]')){const i=Number(target.dataset.bookmark);const n=state.bookmarks.indexOf(i);if(n<0)state.bookmarks.push(i);else state.bookmarks.splice(n,1);persist();target.classList.toggle('is-bookmarked',n<0);target.setAttribute('aria-pressed',String(n<0));target.setAttribute('aria-label',n<0?'Убрать закладку':'Добавить закладку');toast(n<0?'Эпизод добавлен в закладки':'Закладка убрана');}
+  if(target.matches('[data-bookmark]'))toggleBookmark(Number(target.dataset.bookmark));
+  if(target.matches('[data-open-menu]'))openReadingMenu();
+  if(target.matches('[data-backup-export]'))exportBackup();
+  if(target.matches('[data-backup-import]'))$('#backup-file').click();
+  if(target.matches('[data-restore-confirm]'))restoreBackup();
   if(target.matches('[data-export]'))downloadNotes();
   if(target.matches('[data-photo]')){const a=ARCHIVE[Number(target.dataset.photo)];$('#large-photo').src=a.src;$('#large-photo').alt=a.title;$('#photo-caption').textContent=a.caption;$('#photo-dialog').showModal();}
   if(target.matches('[data-theme]')){state.theme=target.dataset.theme;persist();applySettings();document.querySelectorAll('[data-theme]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.theme===state.theme)));}
 });
 document.addEventListener('input',e=>{if(e.target.matches('[data-note]')){state.notes[e.target.dataset.note]=e.target.value;const ok=persist();$('#note-status').textContent=ok?'Сохранено в этом браузере.':'Сохранение недоступно. Скачайте заметки перед закрытием.';}if(e.target.id==='font-range'){state.fontSize=Number(e.target.value);$('#font-value').textContent=state.fontSize;applySettings();persist();}});
-document.addEventListener('change',e=>{if(e.target.id==='diary-chapter')location.hash='diary/'+(Number(e.target.value)+1);});
-$('#menu-button').innerHTML=icon('menu');$('#menu-button').addEventListener('click',()=>$('#menu-dialog').showModal());
-$('#header-back').addEventListener('click',()=>{location.hash=route==='home'?'about':'home';});
+document.addEventListener('change',e=>{if(e.target.id==='backup-file'){const file=e.target.files[0];e.target.value='';readBackup(file);}if(e.target.id==='diary-chapter')location.hash='diary/'+(Number(e.target.value)+1);});
+$('#menu-button').innerHTML=icon('menu');$('#menu-button').addEventListener('click',openReadingMenu);
+$('#header-back').addEventListener('click',()=>{location.hash=route==='home'?'about':['settings','diary'].includes(route)?readingLink():'home';});
 $('#screen').addEventListener('scroll',()=>{cancelAnimationFrame(scrollFrame);scrollFrame=requestAnimationFrame(capturePosition);},{passive:true});
 document.addEventListener('scroll',e=>{if(e.target.matches?.('.film-caption'))updateFilmAdvance();},{capture:true,passive:true});
+function stepFilm(forward) {
+  if(route!=='film'||document.querySelector('dialog[open]')||getSelection()?.toString())return;
+  $(forward?'.film-next':'.film-arrow')?.click();
+}
+document.addEventListener('keydown',e=>{
+  if(e.defaultPrevented||e.repeat||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey||e.target.closest('input,textarea,select,[contenteditable="true"]')||document.querySelector('dialog[open]'))return;
+  if(route==='film'&&(e.key==='ArrowRight'||e.key==='ArrowLeft')){e.preventDefault();stepFilm(e.key==='ArrowRight');}
+});
+let swipeStart=null;
+$('#screen').addEventListener('pointerdown',e=>{
+  swipeStart=null;
+  if(route!=='film'||!e.isPrimary||e.pointerType!=='touch'||e.target.closest('a,button,.film-caption')||document.querySelector('dialog[open]'))return;
+  const r=$('#screen').getBoundingClientRect();
+  if(e.clientX-r.left<28||r.right-e.clientX<28)return;
+  swipeStart={x:e.clientX,y:e.clientY,id:e.pointerId,time:performance.now(),hash:location.hash};
+},{passive:true});
+$('#screen').addEventListener('pointerup',e=>{
+  const start=swipeStart;swipeStart=null;
+  if(!start||start.id!==e.pointerId||start.hash!==location.hash||performance.now()-start.time>800)return;
+  const dx=e.clientX-start.x,dy=e.clientY-start.y;
+  if(Math.abs(dx)>=64&&Math.abs(dx)>Math.abs(dy)*1.5)stepFilm(dx<0);
+},{passive:true});
+$('#screen').addEventListener('pointercancel',()=>swipeStart=null,{passive:true});
+$('#restore-dialog').addEventListener('close',()=>{pendingRestore=null;backupReadVersion++;});
 window.addEventListener('resize',updateFilmAdvance);
 window.addEventListener('hashchange',navigate);window.addEventListener('pagehide',capturePosition);
 function updateClock(){$('#clock').textContent=new Date().toLocaleTimeString('ru',{hour:'2-digit',minute:'2-digit'});}updateClock();setInterval(updateClock,60000);
@@ -216,4 +319,4 @@ if(new URLSearchParams(location.search).get('restart')==='1'){
   history.replaceState(null,'',location.pathname+'#home');
   restartStory();
 }else render();
-if(!storageOK)toast('Сохранение недоступно. Заметки можно скачать из дневника.');
+if(loadWarning)toast(loadWarning);else if(!storageOK)toast('Сохранение недоступно. Заметки можно скачать из дневника.');
