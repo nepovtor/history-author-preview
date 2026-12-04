@@ -141,7 +141,7 @@ function render() {
     case 'map':html=map();header('Карта маршрута');break;
     case 'decision':
     case 'interest':html=interest();header('Что интересно дальше?');active='home';break;
-    case 'diary':{const n=Number(parts[1])-1;const i=validIndex(n)?n:state.current;html=diary(i);header('Личный дневник');break;}
+    case 'diary':{const n=Number(parts[1])-1;const i=validIndex(n)?n:state.current;html=diary(i);header('Личный дневник','Глава 1 · '+STORY[i].title);break;}
     case 'archive':html=archive();header('Архив');break;
     case 'bonus':html=bonus();header('Бонусы');break;
     case 'uniform':html=uniform();header('Морская форма');active='bonus';break;
