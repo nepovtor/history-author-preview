@@ -109,12 +109,14 @@ function nav(active) {
   const html=links.map(([id,label,ic])=>`<a href="#${id}" ${active===id?'aria-current="page"':''}>${icon(ic)}<span>${label}</span></a>`).join('');
   $('.bottom-nav').style.setProperty('--tab-index',Math.max(0,links.findIndex(([id])=>id===active)));
   $('.bottom-nav').innerHTML=html;
-  $('#desktop-nav').innerHTML=html;
+  $('#desktop-nav').innerHTML=html.replaceAll('<a href=', '<a class="menu-action" href=');
 }
 function progress(i) { if(state.completed.includes(i)) return 100; return Math.max(Math.round((state.offsets[i]?.ratio||0)*100),Number.isInteger(state.filmSteps[i])?Math.round(state.filmSteps[i]/FILM_SCENES[i].length*100):0); }
 function home() { const i=state.current,s=STORY[i];return `<section class="home"><div class="home-art" aria-hidden="true"><img src="assets/cover-v1-737935930f.webp" alt=""></div><div class="home-copy"><h1 class="wordmark">HIStory<span class="red-star" aria-hidden="true">★</span></h1><p class="home-subtitle">Реальная история<br>службы на флоте</p><a class="primary" href="${readingLink()}"><span class="play-triangle" aria-hidden="true"></span>Начать читать</a></div><a class="continue-card" href="${readingLink()}">${s.image?`<img src="${s.image}" alt="">`:`<span class="continue-placeholder" aria-hidden="true">${i+1}</span>`}<div><small>Глава 1 · эпизод ${i+1} из 8</small><strong>${s.title}</strong><div class="progress-row"><div class="progress"><span style="width:${progress(i)}%"></span></div><em>${progress(i)}%</em></div></div>${icon('next')}</a><a class="home-chapters-link" href="#chapters">Глава 1 · Все эпизоды</a></section>`; }
 function chapterRows(indices) { return indices.map(i=>`<a class="chapter-item ${state.current===i?'current':''}" href="${filmLink(i)}"><span class="chapter-number">${String(i+1).padStart(2,'0')}</span><div><strong>${STORY[i].title}</strong><small>${STORY[i].date}</small></div>${icon(state.completed.includes(i)?'check':'next')}</a>`).join(''); }
 function chapters() { return `<section class="page"><h1 class="page-heading">Главы истории</h1><div class="chapter-open"><span>Глава 1 · доступна</span><h2>Первые дни службы</h2><p>Минск · Симферополь · Севастополь</p><small>Просмотрено ${state.completed.length} из 8 эпизодов</small></div><div class="chapter-locked" aria-label="Следующие главы закрыты"><strong>Следующие главы</strong><span>Пока закрыты</span></div><h2 class="section-heading">Эпизоды первой главы</h2><div class="chapter-list">${chapterRows(STORY.map((_,i)=>i))}</div></section>`; }
+// Vertical focal positions keep the protagonist visible when portrait stills fill a wide screen.
+const CINEMA_Y=[[8,42,10,30,18],[20,23],[18,10,12,12,10],[20,12,14,6],[18,15,22,12,10],[12],[10,16,10,24,6],[8,6,20]];
 function film(i, step) {
   const s=STORY[i], scenes=FILM_SCENES[i], scene=scenes[step], count=scenes.length, next=step+1<count?filmLink(i,step+1):i===3?'#interest':i===7?'#ending':filmLink(i+1,0);
   const showSparring=i===3&&scene.paragraph>=4;
@@ -123,8 +125,9 @@ function film(i, step) {
   const artLabel=approved?.alt??(showSparring?'Автор в защите во втором раунде':i===0&&step>=2?'Герой в поезде':i===7?'Иллюстрация маршрута к Севастополю':'');
   const back=step>0?filmLink(i,step-1):i>0?filmLink(i-1,FILM_SCENES[i-1].length-1):'#chapters';
   const nextLabel=step+1===count?(i===3?'Выбрать интересующую тему':i===7?'Завершить эпизод':'Следующий эпизод'):'Следующий фрагмент';
-  return `<section class="film ${artwork?'':'film-text-only'}" aria-label="Эпизод ${i+1}: ${s.title}">
+  return `<section class="film ${artwork?'':'film-text-only'}" aria-label="Эпизод ${i+1}: ${s.title}" style="--cinema-position:50% ${CINEMA_Y[i][step]}%">
     <div class="film-picture ${artwork?'':'film-no-picture'} ${showSparring?'film-sparring':''}" ${artwork?'':'role="img" aria-label="Место для кадра эпизода"'}>${artwork?`<img src="${artwork}" alt="${esc(artLabel)}" decoding="async"><div class="image-error" role="status" hidden><p>Кадр не загрузился. Текст можно читать дальше.</p><button class="primary" data-retry-image>Загрузить кадр</button></div>`:'<span>Место для кадра</span>'}</div>
+    ${artwork?`<button class="icon-button film-original" data-scene-photo aria-controls="photo-dialog" aria-haspopup="dialog" aria-label="Показать кадр целиком">${icon('expand')}<span>Кадр целиком</span></button>`:''}
     <div class="film-overlay">
       <a class="film-exit" href="#chapters">${icon('back')} Все эпизоды</a>
       <button class="icon-button film-menu" data-open-menu aria-controls="menu-dialog" aria-label="Меню чтения" aria-haspopup="dialog">${icon('menu')}</button>
@@ -287,6 +290,7 @@ function downloadNotes(){
 
 document.addEventListener('click',e=>{
   const target=e.target.closest('button,a');if(!target)return;
+  if(target.matches('[data-scene-photo]')){const img=$('.film-picture img');if(!img?.naturalWidth){toast('Кадр пока не загрузился. Повторите загрузку.');return;}$('#photo-title').textContent='Кадр — '+STORY[state.current].title;$('#large-photo').src=img.currentSrc||img.src;$('#large-photo').alt=img.alt;$('#photo-caption').textContent=img.alt;$('#photo-dialog').showModal();return;}
   if(target.matches('[data-retry-image]')){const img=$('.film-picture img');target.closest('.image-error').hidden=true;img.src=img.getAttribute('src');return;}
   if(target.matches('[data-resolve-note],[data-resolve-draft]')){const note=$('[data-note]'),id=note.dataset.note,variants=[store.storedNote(id),...(store.conflicts[id]||[]).map(v=>v.text)].filter((v,i,a)=>a.indexOf(v)===i);store.resolve(id,target.hasAttribute('data-resolve-draft')?note.value:variants[Number(target.dataset.resolveNote)]);return;}
   if(target.matches('[data-close-dialog]')){target.closest('dialog').close();return;}
@@ -335,7 +339,7 @@ function showTapHint(){
 const blockedTapTarget=target=>target.closest('a,button,input,textarea,select,dialog,.film-caption,.film-controls,h1');
 $('#screen').addEventListener('pointerdown',e=>{
   tapStart=null;
-  if(matchMedia('(min-width:900px)').matches||route!=='film'||!e.isPrimary||(e.pointerType==='mouse'&&e.button!==0)||blockedTapTarget(e.target)||document.querySelector('dialog[open]')||screenMotion||getSelection()?.toString())return;
+  if(route!=='film'||!e.isPrimary||(e.pointerType==='mouse'&&e.button!==0)||blockedTapTarget(e.target)||document.querySelector('dialog[open]')||screenMotion||getSelection()?.toString())return;
   const r=$('#screen').getBoundingClientRect();
   if(e.clientX<r.left+r.width/2||e.clientX>r.right-12)return;
   tapStart={x:e.clientX,y:e.clientY,id:e.pointerId,time:performance.now(),hash:location.hash,moved:false};
