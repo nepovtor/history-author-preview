@@ -9,7 +9,7 @@
   <link rel="apple-touch-icon" sizes="180x180" href="icons/history-icon-v1-180.png">
   <link rel="manifest" href="manifest.webmanifest">
   <meta name="apple-mobile-web-app-title" content="HIStory">
-  <link rel="stylesheet" href="styles.css?v=eed190aabf65">
+  <link rel="stylesheet" href="styles.css?v=7bcc1bba6867">
 <meta name="robots" content="noindex,nofollow"><meta name="description" content="HIStory — иллюстрированная первая глава личной истории службы."><style>.film-picture img[alt="Первый раунд"]{object-position:40% 28%}</style></head>
 <body>
   <svg class="icon-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>
@@ -31,14 +31,13 @@
   </defs></svg>
   <div class="desktop-grain" aria-hidden="true"></div>
   <div class="workspace">
-    <aside class="companion" aria-label="Оглавление">
-      <div class="wordmark">HIStory<span class="red-star" aria-hidden="true">★</span></div>
-      <p class="companion-subtitle">Интерактивная история<br>армейской службы</p>
-      <div class="companion-rule"></div>
-      <nav id="desktop-nav" class="desktop-nav" aria-label="Разделы приложения"></nav><p class="chapter-label">Глава 1 · Первые дни службы</p><nav id="desktop-chapters" class="desktop-chapters"></nav>
-      <p class="companion-foot">Минск · Симферополь · Севастополь<br>Ноябрь 1990</p>
-    </aside>
     <div class="phone">
+      <header class="desktop-bar">
+        <a class="desktop-brand" href="#home" aria-label="HIStory — на главную">HIStory<span aria-hidden="true">★</span></a>
+        <nav id="desktop-nav" class="desktop-nav" aria-label="Разделы приложения"></nav>
+        <a class="desktop-episodes" href="#chapters">Эпизоды</a>
+        <button class="icon-button" data-open-menu aria-controls="menu-dialog" aria-label="Меню приложения" aria-haspopup="dialog"><svg class="icon" aria-hidden="true"><use href="#i-menu"/></svg></button>
+      </header>
       <div class="statusbar" aria-hidden="true"><span id="clock">09:41</span><span class="island"></span><span class="status-icons">▮▮▮ <svg viewBox="0 0 22 12"><rect x="1" y="1" width="17" height="10" rx="2"/><path d="M20 4v4"/><rect class="battery-fill" x="3" y="3" width="13" height="6" rx="1"/></svg></span></div>
       <header class="app-header"><button class="icon-button" id="header-back" aria-label="На главный экран"></button><div><strong id="header-title">HIStory</strong><span id="header-subtitle">Личная история службы</span></div><button class="icon-button" id="menu-button" aria-label="Открыть меню" aria-haspopup="dialog"></button></header>
       <main id="screen" tabindex="-1"></main>
@@ -56,6 +55,6 @@
   <script src="story.js?v=782f37a6c3c4"></script>
   <script src="storage.js?v=7ae57cab11fa"></script>
   <script src="offline.js?v=afda2c7f7bfe"></script>
-  <script src="app.js?v=97781315926f"></script>
+  <script src="app.js?v=210fa749d6d5"></script>
 </body>
 </html>
