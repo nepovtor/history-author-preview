@@ -14,4 +14,4 @@
 
 Interface refined using Unslop by Damir Sokolovsky (@heydamir), CC BY4.0, https://heydamir.design/unslop
 
-Liquid Glass: simple-liquid-glass6.0.0, MIT, https://github.com/lucaperullo/simple-liquid-glass . Pinned self-hosted web component; license and third-party notices are in vendor/simple-liquid-glass. The effect uses SVG or WebGL where supported and a readable glass fallback elsewhere.
+Older releases used simple-liquid-glass 6.0.0 (MIT); the current reader no longer loads it. Legacy license and notices remain in vendor/simple-liquid-glass.

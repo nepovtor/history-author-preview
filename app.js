@@ -117,22 +117,26 @@ function nav(active) {
   }
 }
 function progress(i) { if(state.completed.includes(i)) return 100; return Math.max(Math.round((state.offsets[i]?.ratio||0)*100),Number.isInteger(state.filmSteps[i])?Math.round(state.filmSteps[i]/FILM_SCENES[i].length*100):0); }
-function home() { const i=state.current,s=STORY[i];return `<section class="home"><div class="home-art" aria-hidden="true"><img src="assets/cover-v1-737935930f.webp" alt=""></div><div class="home-copy"><h1 class="wordmark">HIStory<span class="red-star" aria-hidden="true">★</span></h1><p class="home-subtitle">Реальная история<br>службы на флоте</p><a class="primary" href="${readingLink()}"><span class="play-triangle" aria-hidden="true"></span>Начать читать</a></div><a class="continue-card" href="${readingLink()}">${s.image?`<img src="${s.image}" alt="">`:`<span class="continue-placeholder" aria-hidden="true">${i+1}</span>`}<div><small>Глава 1 · эпизод ${i+1} из 8</small><strong>${s.title}</strong><div class="progress-row"><div class="progress"><span style="width:${progress(i)}%"></span></div><em>${progress(i)}%</em></div></div>${icon('next')}</a><a class="home-chapters-link" href="#chapters">Глава 1 · Все эпизоды</a></section>`; }
+function home() { const i=state.current,s=STORY[i];return `<section class="home"><div class="home-art" aria-hidden="true"><img fetchpriority="high" src="assets/cover-v1-737935930f.webp" alt=""></div><div class="home-copy"><h1 class="wordmark">HIStory<span class="red-star" aria-hidden="true">★</span></h1><p class="home-subtitle">Реальная история<br>службы на флоте</p><a class="primary" href="${readingLink()}"><span class="play-triangle" aria-hidden="true"></span>Начать читать</a></div><a class="continue-card" href="${readingLink()}">${s.image?`<img loading="lazy" decoding="async" fetchpriority="low" src="${s.image}" alt="">`:`<span class="continue-placeholder" aria-hidden="true">${i+1}</span>`}<div><small>Глава 1 · эпизод ${i+1} из 8</small><strong>${s.title}</strong><div class="progress-row"><div class="progress"><span style="width:${progress(i)}%"></span></div><em>${progress(i)}%</em></div></div>${icon('next')}</a><a class="home-chapters-link" href="#chapters">Глава 1 · Все эпизоды</a></section>`; }
 function chapterRows(indices) { return indices.map(i=>`<a class="chapter-item ${state.current===i?'current':''}" href="${filmLink(i)}"><span class="chapter-number">${String(i+1).padStart(2,'0')}</span><div><strong>${STORY[i].title}</strong><small>${STORY[i].date}</small></div>${icon(state.completed.includes(i)?'check':'next')}</a>`).join(''); }
 function chapters() { return `<section class="page"><h1 class="page-heading">Главы истории</h1><div class="chapter-open"><span>Глава 1 · доступна</span><h2>Первые дни службы</h2><p>Минск · Симферополь · Севастополь</p><small>Просмотрено ${state.completed.length} из 8 эпизодов</small></div><div class="chapter-locked" aria-label="Следующие главы закрыты"><strong>Следующие главы</strong><span>Пока закрыты</span></div><h2 class="section-heading">Эпизоды первой главы</h2><div class="chapter-list">${chapterRows(STORY.map((_,i)=>i))}</div></section>`; }
 // Vertical focal positions keep the protagonist visible when portrait stills fill a wide screen.
 const CINEMA_Y=[[8,42,10,30,18],[20,23],[18,10,12,12,10],[20,12,14,6],[18,15,22,12,10],[12],[10,16,10,24,6],[8,6,20]];
+function filmArtwork(i, scene) {
+  return STORY[i].frames?.[scene.paragraph]?.src
+    ?? (i===3&&scene.paragraph>=4?'assets/scene-15-03067b2ee9.webp':i===0&&scene.paragraph>=2?'assets/scene-03-5733dda75a.webp':i===7?'assets/map-v1-4d37c1c241.webp':null);
+}
 function film(i, step) {
   const s=STORY[i], scenes=FILM_SCENES[i], scene=scenes[step], count=scenes.length, next=step+1<count?filmLink(i,step+1):i===3?'#interest':i===7?'#ending':filmLink(i+1,0);
   const showSparring=i===3&&scene.paragraph>=4;
   const approved=s.frames?.[scene.paragraph];
-  const artwork=approved?.src??(showSparring?'assets/scene-15-03067b2ee9.webp':i===0&&scene.paragraph>=2?'assets/scene-03-5733dda75a.webp':i===7?'assets/map-v1-4d37c1c241.webp':null);
+  const artwork=filmArtwork(i,scene);
   const artLabel=approved?.alt??(showSparring?'Автор в защите во втором раунде':i===0&&step>=2?'Герой в поезде':i===7?'Иллюстрация маршрута к Севастополю':'');
   const fromChoice=step===0&&history.state?.historyChoiceEntry===filmLink(i,0);
   const back=fromChoice?'#interest':step>0?filmLink(i,step-1):i>0?filmLink(i-1,FILM_SCENES[i-1].length-1):'#chapters';
   const nextLabel=step+1===count?(i===3?'Выбрать интересующую тему':i===7?'Завершить эпизод':'Следующий эпизод'):'Следующий фрагмент';
   return `<section class="film ${artwork?'':'film-text-only'}" aria-label="Эпизод ${i+1}: ${s.title}" style="--cinema-position:50% ${CINEMA_Y[i][step]}%">
-    <div class="film-picture ${artwork?'':'film-no-picture'} ${showSparring?'film-sparring':''}" ${artwork?'':'role="img" aria-label="Место для кадра эпизода"'}>${artwork?`<img src="${artwork}" alt="${esc(artLabel)}" decoding="async"><div class="image-error" role="status" hidden><p>Кадр не загрузился. Текст можно читать дальше.</p><button class="primary" data-retry-image>Загрузить кадр</button></div>`:'<span>Место для кадра</span>'}</div>
+    <div class="film-picture ${artwork?'':'film-no-picture'} ${showSparring?'film-sparring':''}" ${artwork?'':'role="img" aria-label="Место для кадра эпизода"'}>${artwork?`<img fetchpriority="high" src="${artwork}" alt="${esc(artLabel)}" decoding="async"><span class="image-loading" role="status" hidden>Загружается иллюстрация…</span><div class="image-error" role="status" hidden><p>Кадр не загрузился. Текст можно читать дальше.</p><button class="primary" data-retry-image>Загрузить кадр</button></div>`:'<span>Место для кадра</span>'}</div>
     ${artwork?`<button class="icon-button film-original" data-scene-photo aria-controls="photo-dialog" aria-haspopup="dialog" aria-label="Показать кадр целиком">${icon('expand')}<span>Кадр целиком</span></button>`:''}
     <div class="film-overlay">
       <a class="film-exit" href="#chapters">${icon('back')} Все эпизоды</a>
@@ -176,7 +180,7 @@ function render() {
     default:html=`<section class="page"><h1 class="page-heading">Страница не найдена</h1><p class="intro">Откройте первую главу и выберите эпизод.</p><a class="primary" href="#chapters">К первой главе</a></section>`;header('HIStory');active='home';
   }
   const targetY=readerIndex===null?0:Number(state.offsets[readerIndex]?.y||0);
-  $('#screen').innerHTML=html;document.body.classList.toggle('film-mode',route==='film');nav(active);applySettings();$('#screen').scrollTop=0;$('#screen').focus({preventScroll:true});updateFilmAdvance();window.historyGlass?.refresh();showTapHint();updateConflicts();watchFilmImage();window.historyOffline?.refresh();
+  $('#screen').innerHTML=html;stopFramePrefetch();document.body.classList.toggle('film-mode',route==='film');nav(active);applySettings();$('#screen').scrollTop=0;$('#screen').focus({preventScroll:true});updateFilmAdvance();showTapHint();updateConflicts();watchFilmImage();window.historyOffline?.refresh();
   const restore=()=>{if(renderVersion!==version)return;$('#screen').scrollTop=Number.isFinite(targetY)?Math.max(0,targetY):0;requestAnimationFrame(()=>requestAnimationFrame(()=>{if(renderVersion===version)restoring=false;}));};
   const img=$('.reader-image');if(img&&!img.complete){img.addEventListener('load',restore,{once:true});img.addEventListener('error',restore,{once:true});}else restore();
   document.title=(route==='film'?STORY[state.current].title+' — ':readerIndex!==null?STORY[readerIndex].title+' — ':'')+'HIStory';
@@ -193,7 +197,6 @@ function snapshotFilm(film){
   layer.className='route-snapshot';layer.setAttribute('aria-hidden','true');layer.inert=true;
   copy.querySelector('.film-tap-hint')?.remove();
   layer.append(copy);
-  window.historyGlass?.freezeSnapshot(film,copy);
   return {layer,captionTop:film.querySelector('.film-caption').scrollTop};
 }
 function runScreenMotion(motion,target,frames,duration){
@@ -387,6 +390,52 @@ $('#screen').addEventListener('pointercancel',()=>tapStart=null,{passive:true});
 $('#restore-dialog').addEventListener('close',()=>{pendingRestore=null;backupReadVersion++;});
 window.addEventListener('resize',updateFilmAdvance);
 window.addEventListener('hashchange',navigate);window.addEventListener('pagehide',capturePosition);
+// Speculative loads never replace the visible image or change the offline download.
+const frameConnection=navigator.connection;
+let nextFrameImage=null;
+function canPrefetchFrame(){
+  // If the browser does not report network quality, err against extra traffic.
+  return navigator.onLine&&document.visibilityState==='visible'&&frameConnection?.effectiveType==='4g'
+    &&!frameConnection.saveData&&!(frameConnection.downlink<1.5)&&!(frameConnection.rtt>350);
+}
+function stopFramePrefetch(){
+  const speculative=nextFrameImage;
+  nextFrameImage=null;
+  if(speculative&&!speculative.complete)speculative.removeAttribute('src');
+}
+function watchFilmImage(){
+  const img=$('.film-picture img');if(!img)return;
+  const hash=location.hash;
+  const isCurrent=()=>img.isConnected&&location.hash===hash&&$('.film-picture img')===img;
+  const indicator=img.parentElement.querySelector('.image-loading');
+  const stopLoading=()=>{clearTimeout(timer);if(indicator)indicator.hidden=true;};
+  const timer=setTimeout(()=>{if(isCurrent()&&!img.complete&&indicator)indicator.hidden=false;},300);
+  const failed=()=>{
+    stopLoading();if(!isCurrent())return;
+    img.parentElement.querySelector('.image-error').hidden=false;
+    img.classList.add('image-failed');
+  };
+  const loaded=()=>{
+    stopLoading();if(!isCurrent())return;
+    img.parentElement.querySelector('.image-error').hidden=true;
+    img.classList.remove('image-failed');
+    if(nextFrameImage||!canPrefetchFrame())return;
+    const next=$('.film-next')?.getAttribute('href')?.match(/^#film\/(\d+)\/(\d+)$/);
+    if(!next)return;
+    const i=+next[1]-1,scene=FILM_SCENES[i]?.[+next[2]-1];
+    const src=scene&&filmArtwork(i,scene);
+    if(!src||src===img.getAttribute('src'))return;
+    nextFrameImage=new Image();
+    nextFrameImage.setAttribute('fetchpriority','low');
+    nextFrameImage.src=src;
+  };
+  img.addEventListener('error',failed);img.addEventListener('load',loaded);if(img.complete)img.naturalWidth?loaded():failed();
+}
+frameConnection?.addEventListener?.('change',()=>{if(!canPrefetchFrame())stopFramePrefetch();});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stopFramePrefetch();});
+window.addEventListener('offline',stopFramePrefetch);
+window.addEventListener('pagehide',stopFramePrefetch);
+
 function updateClock(){$('#clock').textContent=new Date().toLocaleTimeString('ru',{hour:'2-digit',minute:'2-digit'});}updateClock();setInterval(updateClock,60000);
 if(new URLSearchParams(location.search).get('restart')==='1'){
   history.replaceState(null,'',location.pathname+'#home');
@@ -395,13 +444,6 @@ if(new URLSearchParams(location.search).get('restart')==='1'){
 store.ready.then(()=>{if(!store.pending&&route!=='film'&&route!=='chapter')render();}).catch(()=>{});
 if(loadWarning)toast(loadWarning);else if(!storageOK)toast('Сохранение недоступно. Заметки можно скачать из дневника.');
 
-var nextFrameImage;
-function watchFilmImage(){
-  const img=$('.film-picture img');if(!img)return;
-  const failed=()=>{if(img.isConnected){$('.image-error').hidden=false;img.classList.add('image-failed');}};
-  const loaded=()=>{if(!img.isConnected)return;$('.image-error').hidden=true;img.classList.remove('image-failed');const next=$('.film-next')?.getAttribute('href')?.match(/^#film\/(\d+)\/(\d+)$/);if(!next||!navigator.onLine||navigator.connection?.saveData)return;const i=+next[1]-1,n=+next[2]-1,src=STORY[i]?.frames?.[FILM_SCENES[i]?.[n]?.paragraph]?.src;if(src&&src!==img.getAttribute('src')){nextFrameImage=new Image();nextFrameImage.src=src;}};
-  img.addEventListener('error',failed);img.addEventListener('load',loaded);if(img.complete)img.naturalWidth?loaded():failed();
-}
 
 window.historySaveBeforeUpdate=async()=>{capturePosition();return await store.flush();};
 
