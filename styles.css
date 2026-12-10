@@ -170,7 +170,7 @@ svg.icon{width:20px;height:20px;stroke-width:1.5}
 }
 
 /* The inert outgoing copy fades over the live app without blocking its controls. */
-.route-snapshot{position:absolute;inset:0;display:flex;flex-direction:column;overflow:hidden;background:var(--bg);pointer-events:none;z-index:6}
+.route-snapshot{position:absolute;inset:0;display:flex;flex-direction:column;overflow:hidden;background:#27291f;pointer-events:none;z-index:6}
 @media(prefers-reduced-motion:no-preference){
   dialog{opacity:0;transform:translateY(6px);transition:opacity 240ms ease,transform 240ms ease,display 240ms allow-discrete,overlay 240ms allow-discrete}
   dialog[open]{opacity:1;transform:none}
@@ -367,7 +367,6 @@ svg.icon{width:20px;height:20px;stroke-width:1.5}
 .phone > .bottom-nav > a[aria-current="page"]{color:#ffe0a6;background:#34443a;box-shadow:inset 0 0 0 1px #e9c98a55}
 .phone > .bottom-nav > a:active{color:#fff3dc;background:#43564a}
 .phone > .bottom-nav > a:focus-visible{outline:2px solid #ffe0a6;outline-offset:-2px}
-.route-snapshot .bottom-nav{visibility:hidden!important}
 .film-mode .phone > .bottom-nav{display:none}
 @media(min-width:900px) and (min-height:501px){.phone > .bottom-nav{display:none}}
 @media(max-height:500px){

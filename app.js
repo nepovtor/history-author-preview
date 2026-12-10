@@ -180,49 +180,53 @@ function render() {
   const img=$('.reader-image');if(img&&!img.complete){img.addEventListener('load',restore,{once:true});img.addEventListener('error',restore,{once:true});}else restore();
   document.title=(route==='film'?STORY[state.current].title+' — ':readerIndex!==null?STORY[readerIndex].title+' — ':'')+'HIStory';
 }
-let navigationVersion=0, screenMotion=null;
+let screenMotion=null;
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
-function snapshotPhone() {
-  const phone=$('.phone'), layer=phone.cloneNode(true);
-  layer.className='route-snapshot';
-  layer.setAttribute('aria-hidden','true');
-  layer.inert=true;
-  // Freeze the old shell layout before film mode changes the header and navigation.
-  [...phone.children].forEach((child,i)=>{
-    const style=getComputedStyle(child);
-    for(const property of style)layer.children[i].style.setProperty(property,style.getPropertyValue(property));
-  });
-  layer.querySelectorAll('[id]').forEach(node=>node.removeAttribute('id'));
-  const sourceNodes=[...phone.querySelectorAll('*:not(liquid-glass)')], copiedNodes=[...layer.querySelectorAll('*:not(liquid-glass)')];
-  window.historyGlass?.freezeSnapshot(phone,layer);
-  phone.append(layer);
-  sourceNodes.forEach((node,i)=>{copiedNodes[i].scrollTop=node.scrollTop;copiedNodes[i].scrollLeft=node.scrollLeft;});
-  return layer;
+const FRAME_READY_LIMIT=140;
+function stopScreenMotion(){
+  const motion=screenMotion;if(!motion)return;
+  screenMotion=null;clearTimeout(motion.timer);motion.animation?.cancel();motion.layer?.remove();
+}
+function snapshotFilm(film){
+  const layer=document.createElement('div'),copy=film.cloneNode(true);
+  layer.className='route-snapshot';layer.setAttribute('aria-hidden','true');layer.inert=true;
+  copy.querySelector('.film-tap-hint')?.remove();
+  layer.append(copy);
+  window.historyGlass?.freezeSnapshot(film,copy);
+  return {layer,captionTop:film.querySelector('.film-caption').scrollTop};
+}
+function runScreenMotion(motion,target,frames,duration){
+  if(screenMotion!==motion||motion.animation)return;
+  clearTimeout(motion.timer);
+  motion.animation=target.animate(frames,{duration,easing:'cubic-bezier(.22,.61,.36,1)'});
+  const done=()=>{if(screenMotion===motion)stopScreenMotion();};
+  motion.animation.finished.then(done,done);
 }
 function navigate() {
-  const version=++navigationVersion, previous=screenMotion;
-  previous?.animation?.cancel();
-  const fromTab=pendingTabRoute===location.hash;pendingTabRoute=null;
-  if(fromTab||reducedMotion.matches||!$('.phone').animate){
-    previous?.layer.remove();screenMotion=null;render();return;
-  }
-  const layer=previous?.layer.isConnected?previous.layer:snapshotPhone();
-  layer.style.opacity='1';
-  const motion={layer,animation:null,ready:null,finished:null};
+  const screen=$('#screen'),fromTab=pendingTabRoute===location.hash;
+  pendingTabRoute=null;
+  const animate=!fromTab&&!reducedMotion.matches&&typeof screen.animate==='function';
+  const current=animate&&route==='film'&&location.hash.startsWith('#film/')?screen.querySelector(':scope > .film'):null;
+  // When several frames arrive before an image, keep the last visible frame.
+  const snapshot=current?(screenMotion?.layer&&!screenMotion.animation?screenMotion:snapshotFilm(current)):null;
+  stopScreenMotion();render();
+  if(!animate)return;
+  const motion={layer:snapshot?.layer,captionTop:snapshot?.captionTop,animation:null,timer:null};
   screenMotion=motion;
-  render();
-  motion.ready=Promise.allSettled([...$('#screen').querySelectorAll('img')].map(img=>img.decode()));
-  motion.finished=motion.ready.then(()=>{
-    if(version!==navigationVersion)return;
-    motion.animation=layer.animate([{opacity:1},{opacity:0}],{duration:460,easing:'cubic-bezier(.4,0,.2,1)'});
-    return motion.animation.finished.then(()=>{
-      if(screenMotion===motion){layer.remove();screenMotion=null;}
-    },()=>{});
-  });
+  if(!motion.layer||route!=='film'){
+    runScreenMotion(motion,screen,[{opacity:.93},{opacity:1}],160);return;
+  }
+  screen.append(motion.layer);
+  motion.layer.querySelector('.film-caption').scrollTop=motion.captionTop;
+  const reveal=()=>runScreenMotion(motion,motion.layer,[{opacity:1},{opacity:0}],220);
+  const img=screen.querySelector(':scope > .film .film-picture img');
+  if(!img||typeof img.decode!=='function'||(img.complete&&!img.naturalWidth)){
+    reveal();return;
+  }
+  motion.timer=setTimeout(reveal,FRAME_READY_LIMIT);
+  img.decode().then(reveal,reveal);
 }
-reducedMotion.addEventListener('change',()=>{
-  if(reducedMotion.matches)navigate();
-});
+reducedMotion.addEventListener('change',()=>{if(reducedMotion.matches)stopScreenMotion();});
 function updateReadingMenu() {
   const i=state.current,context=route==='film'||route==='chapter';
   $('#menu-dialog > a[href="#settings"]').hidden=context;
@@ -346,7 +350,7 @@ function showTapHint(){
 const blockedTapTarget=target=>target.closest('a,button,input,textarea,select,dialog,.film-caption,.film-controls,h1');
 $('#screen').addEventListener('pointerdown',e=>{
   tapStart=null;
-  if(route!=='film'||!e.isPrimary||(e.pointerType==='mouse'&&e.button!==0)||blockedTapTarget(e.target)||document.querySelector('dialog[open]')||screenMotion||getSelection()?.toString())return;
+  if(route!=='film'||!e.isPrimary||(e.pointerType==='mouse'&&e.button!==0)||blockedTapTarget(e.target)||document.querySelector('dialog[open]')||getSelection()?.toString())return;
   const r=$('#screen').getBoundingClientRect();
   if(e.clientX<r.left+r.width/2||e.clientX>r.right-12)return;
   tapStart={x:e.clientX,y:e.clientY,id:e.pointerId,time:performance.now(),hash:location.hash,moved:false};
