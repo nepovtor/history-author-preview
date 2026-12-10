@@ -220,16 +220,25 @@ async function chapterTwoTeaser(browser){
         assert(await dialog.isVisible());
         const input=dialog.getByRole('textbox');
         const submit=dialog.getByRole('button',{name:/Проверить/});
-        for(const [amount,allowed] of [['99',false],['100',true],['137',true],['10000',true],['10001',false],['1.5',false],['',false]]){
+        const custom=dialog.getByRole('button',{name:'Своя сумма'});
+        assert(!(await input.isVisible()));
+        await dialog.locator('[data-stars="250"]').click();
+        assert.match(await submit.innerText(),/250 ⭐/);
+        await custom.click();
+        assert(await input.isVisible());
+        assert(await input.evaluate(el=>document.activeElement===el));
+        for(const [amount,allowed] of [['0',false],['1',true],['6',true],['7',true],['137',true],['99 000',true],['9223372036854775808',false],['1.5',false],['',false]]){
           await input.fill(amount);
           assert.equal(await submit.isEnabled(),allowed,amount);
         }
-        await dialog.locator('[data-stars="10000"]').click();
-        assert.equal(await input.inputValue(),'10000');
+        await dialog.locator('[data-stars="1000"]').click();
+        assert(!(await input.isVisible()));
+        await custom.click();
+        await input.fill('99 000');
         const outgoing=[];
         page.on('request',req=>outgoing.push(req.url()));
         await submit.click();
-        assert.match(await dialog.getByRole('status').innerText(),/Выбрано 10\s000 ⭐.*звёзды не списаны/);
+        assert.match(await dialog.getByRole('status').innerText(),/Выбрано 99\s000 ⭐.*звёзды не списаны/);
         assert.equal(outgoing.length,0);
         await page.keyboard.press('Escape');
         assert.equal(await dialog.isVisible(),false);
