@@ -84,6 +84,8 @@ async function readAndResume(browser){
     }),['rgb(38, 52, 45)','none']);
     await p.locator('.film-next').click();
     await p.waitForURL(/#film\/1\/2$/);
+    // Playwright's default close skips beforeunload; wait for the real save to commit.
+    await p.waitForFunction(()=>JSON.parse(localStorage.getItem('history-reader-v1')||'{}').lastRead==='#film/1/2');
     await p.close();
     p=await c.newPage();
     await p.goto(srv.url+'#home');
