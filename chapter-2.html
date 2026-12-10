@@ -94,7 +94,7 @@ h1 span{display:block;color:var(--brass)}
     <span class="state">Анонс</span>
   </footer>
 </main>
-<dialog class="support" aria-labelledby="support-title" data-telegram-payments="off">
+<dialog class="support" aria-labelledby="support-title" data-telegram-payments="on">
   <div class="support-head">
     <h2 id="support-title">Поддержать HIStory</h2>
     <form method="dialog"><button class="back support-close" aria-label="Закрыть" autofocus>×</button></form>
@@ -124,7 +124,8 @@ h1 span{display:block;color:var(--brass)}
   const action = form.querySelector('[type=submit]');
   const choices = [...form.querySelectorAll('[data-stars]')];
   const format = new Intl.NumberFormat('ru');
-  const livePayments = dialog.dataset.telegramPayments === 'on';
+  const livePayments = dialog.dataset.telegramPayments === 'on' &&
+    location.origin === 'https://historyflota.dpdns.org';
   const actionLabel = livePayments ? 'Перейти в Telegram' : 'Проверить';
   if (livePayments) {
     document.querySelector('#support-mode').textContent =
