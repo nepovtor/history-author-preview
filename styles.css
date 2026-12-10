@@ -347,18 +347,22 @@ svg.icon{width:20px;height:20px;stroke-width:1.5}
 }
 
 
-/* Keep the section bar independent from the animated reading canvas. */
+/* The tab bar is the last row of the app shell, outside the scrolling content. */
+#screen{padding-bottom:0}
 .phone > .bottom-nav{
-  position:absolute;z-index:7;inset:auto max(8px,env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));
-  display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px;max-width:480px;margin-inline:auto;padding:5px;
-  color:#e4e6dc;background:#17241f;border:1px solid #536259;border-radius:20px;
-  box-shadow:0 6px 20px #080e0bb0;backdrop-filter:none;-webkit-backdrop-filter:none;
+  position:relative;z-index:7;inset:auto;flex:none;align-self:stretch;
+  display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px;
+  max-width:none;margin:0;
+  padding:4px max(4px,env(safe-area-inset-right)) calc(4px + env(safe-area-inset-bottom)) max(4px,env(safe-area-inset-left));
+  color:#e4e6dc;background:#17241f;border:0;border-top:1px solid #536259;border-radius:0;
+  box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;-webkit-text-size-adjust:100%;text-size-adjust:100%;
 }
 .phone > .bottom-nav::before,.phone > .bottom-nav::after{content:none}
 .phone > .bottom-nav > a{
-  min-width:0;min-height:54px;padding:4px 1px;gap:4px;border-radius:14px;color:#c5d0c8;
-  font-size:clamp(10px,2.9vw,13px);line-height:1.15;font-weight:600;white-space:nowrap;touch-action:manipulation;
+  min-width:0;min-height:54px;padding:4px 2px;gap:4px;border-radius:12px;color:#c5d0c8;
+  font-size:clamp(10px,2.9vw,13px);line-height:1.15;font-weight:600;text-align:center;touch-action:manipulation;
 }
+.phone > .bottom-nav > a > span{max-width:100%;overflow-wrap:anywhere}
 .phone > .bottom-nav > a .icon{width:20px;height:20px;flex:none}
 .phone > .bottom-nav > a[aria-current="page"]{color:#ffe0a6;background:#34443a;box-shadow:inset 0 0 0 1px #e9c98a55}
 .phone > .bottom-nav > a:active{color:#fff3dc;background:#43564a}
