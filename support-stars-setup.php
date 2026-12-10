@@ -28,16 +28,13 @@ if (!is_array($x) || count($x)!==6 || ($x['bot']??'')!=='history_three_years_bot
     !preg_match('#\Ahttps://t\.me/[A-Za-z0-9_]{5,32}\z#',$x['contact']??'') ||
     ($x['accept_new']??null)!==true || !is_int($x['issued_at']??null) ||
     abs(time()-$x['issued_at'])>180) done(400);
-if (!function_exists('proc_open') || !is_executable('/usr/bin/python3')) done(503);
+if (!extension_loaded('pdo_sqlite') || !function_exists('curl_init')) done(424);
 umask(0077);
 if ((!is_dir($dest) && !@mkdir($dest,0700)) || !is_writable($dest)) done(503);
 $lock=@fopen($dest.'/.setup.lock','c');
 if (!$lock || !flock($lock,LOCK_EX|LOCK_NB)) done(409);
 if (file_exists($dest.'/credentials.json')) done(404);
-foreach (['supportbot.py','cloudways_worker.py'] as $name) {
-    if (!@copy(__DIR__.'/ops/stars/'.$name,$dest.'/'.$name)) done(503);
-    @chmod($dest.'/'.$name,0600);
-}
+if (dirname($privateRoot)!==dirname(__DIR__)) done(409);
 unset($x['issued_at']);
 $cfg=json_encode($x,JSON_THROW_ON_ERROR);
 $f=@fopen($dest.'/credentials.stage','xb');
