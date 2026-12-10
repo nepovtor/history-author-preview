@@ -16,7 +16,8 @@ function editorial_db(string $path):PDO {
     $db->exec("CREATE TABLE IF NOT EXISTS editorial_roles (role TEXT PRIMARY KEY, uid INTEGER UNIQUE NOT NULL);
         CREATE TABLE IF NOT EXISTS editorial_invite (singleton INTEGER PRIMARY KEY CHECK(singleton=1), digest TEXT NOT NULL, expires INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS editorial_answers (step INTEGER PRIMARY KEY, body TEXT NOT NULL, received INTEGER NOT NULL);
-        CREATE TABLE IF NOT EXISTS editorial_updates (id INTEGER PRIMARY KEY)");
+        CREATE TABLE IF NOT EXISTS editorial_updates (id INTEGER PRIMARY KEY);
+        CREATE TABLE IF NOT EXISTS editorial_question_bank (step INTEGER PRIMARY KEY, body TEXT NOT NULL)");
     return $db;
 }
 function editorial_query(PDO $db,string $sql,array $args=[]):PDOStatement {
@@ -40,10 +41,27 @@ function editorial_call(string $token,string $method,array $params=[]):array|boo
     if(($response['ok']??false)!==true)throw new RuntimeException('Telegram method failed');
     return $response['result'];
 }
-function editorial_prompt(int $step):string {
-    $q=editorial_questions();
+function editorial_bank(PDO $db):array {
+    return editorial_query($db,'SELECT body FROM editorial_question_bank ORDER BY step')->fetchAll(PDO::FETCH_COLUMN)?:editorial_questions();
+}
+function editorial_prompt(array $q,int $step):string {
     return isset($q[$step-1])?"Вопрос $step из ".count($q).":\n".$q[$step-1]
         :'Спасибо! Ответы сохранены и доступны редактору. Они не публикуются.';
+}
+function editorial_welcome(array $q):string {
+    return "Это закрытая анкета по второй главе HIStory. Ответы видит редактор, они не публикуются. Присылать весь текст главы не обязательно.\n\n".editorial_prompt($q,1);
+}
+function editorial_save_questions(PDO $db,array $new): string {
+    return editorial_atomic($db,function()use($db,$new){
+        $old=editorial_bank($db);
+        if($old===$new||array_slice($old,-count($new))===$new)return 'Этот набор уже сохранён.';
+        $active=(bool)editorial_query($db,"SELECT 1 FROM editorial_roles WHERE role='author'")->fetchColumn();
+        $next=$active?array_merge($old,$new):$new;
+        if(count($next)>24)return 'Не сохранено: в анкете может быть не более 24 вопросов.';
+        editorial_query($db,'DELETE FROM editorial_question_bank');
+        foreach($next as $i=>$q)editorial_query($db,'INSERT INTO editorial_question_bank(step,body) VALUES(?,?)',[$i+1,$q]);
+        return $active?'Добавил вопросов: '.count($new).'. Предыдущие вопросы и ответы сохранены.':'Сохранил вопросов: '.count($next).'.';
+    });
 }
 function editorial_handle(PDO $db,array $cfg,array $update,callable $send):void {
     $m=$update['message']??[];
@@ -56,6 +74,7 @@ function editorial_handle(PDO $db,array $cfg,array $update,callable $send):void 
         $send('sendMessage',['chat_id'=>$recipient,'text'=>$text,'protect_content'=>$protect,
             'link_preview_options'=>['is_disabled'=>true]]);
     };
+    $questions=editorial_bank($db);
     $role=editorial_query($db,'SELECT role FROM editorial_roles WHERE uid=?',[$uid])->fetchColumn();
     $owner=editorial_query($db,"SELECT uid FROM editorial_roles WHERE role='owner'")->fetchColumn();
     if(!$role&&preg_match('/\A\/start (owner|author)_([A-Za-z0-9_-]{32})\z/',$txt,$key)){
@@ -74,9 +93,9 @@ function editorial_handle(PDO $db,array $cfg,array $update,callable $send):void 
             return $which;
         });
         if($claimed==='owner'){
-            $notice($uid,"Ты подключён как редактор HIStory.\n/invite — одноразовая ссылка для автора\n/answers — ответы автора\n/questions — список вопросов");
+            $notice($uid,"Ты подключён как редактор HIStory.\n/invite — одноразовая ссылка для автора\n/answers — ответы автора\n/questions — список вопросов\n/preview — как выглядит первое сообщение автора");
         }elseif($claimed==='author'){
-            $notice($uid,"Это закрытая анкета по второй главе HIStory. Ответы видит редактор, они не публикуются. Присылать весь текст главы не обязательно.\n\n".editorial_prompt(1),true);
+            $notice($uid,editorial_welcome($questions),true);
         }else $notice($uid,'Ссылка недействительна или уже использована. Попроси редактора прислать новую.');
         return;
     }
@@ -89,15 +108,33 @@ function editorial_handle(PDO $db,array $cfg,array $update,callable $send):void 
                 ON CONFLICT(singleton) DO UPDATE SET digest=excluded.digest,expires=excluded.expires',[hash('sha256',$key),time()+86400]);
             $notice($uid,"Личная ссылка для автора второй главы. Одноразовая, действует 24 часа. Перешли её только автору.\n".
                 'https://t.me/history_editorial_bot?start=author_'.$key);
+        }elseif($txt==='/preview'){
+            $notice($uid,editorial_welcome($questions),true);
+        }elseif(preg_match('/\A\/setquestions(?:\s|\z)/u',$txt)){
+            $lines=explode("\n",$txt);
+            array_shift($lines);
+            $new=array_values(array_filter(array_map('trim',$lines),static fn($q)=>$q!==''));
+            if(!$new||count($new)>12||array_filter($new,static fn($q)=>strlen($q)>800)){
+                $notice($uid,"Пришли одним сообщением: /setquestions на первой строке, до 12 коротких вопросов ниже, по одному на строку.",true);
+                return;
+            }
+            $notice($uid,editorial_save_questions($db,$new)."\n/preview — первое сообщение, /questions — все вопросы.",true);
         }elseif($txt==='/answers'){
             $rows=editorial_query($db,'SELECT step,body FROM editorial_answers ORDER BY step')->fetchAll(PDO::FETCH_ASSOC);
-            $notice($uid,'Ответы: '.count($rows).' из '.count(editorial_questions()).'.',true);
-            foreach($rows as $row)$notice($uid,editorial_prompt((int)$row['step'])."\n\nОтвет: ".$row['body'],true);
+            $notice($uid,'Ответы: '.count($rows).' из '.count($questions).'.',true);
+            foreach($rows as $row)$notice($uid,editorial_prompt($questions,(int)$row['step'])."\n\nОтвет: ".$row['body'],true);
         }elseif($txt==='/questions'){
             $list=[];
-            foreach(editorial_questions() as $i=>$q)$list[]=($i+1).'. '.$q;
-            $notice($uid,implode("\n\n",$list),true);
-        }else $notice($uid,"Редакция HIStory\n/invite — пригласить автора\n/answers — посмотреть ответы\n/questions — список вопросов");
+            foreach($questions as $i=>$q){
+                $line=($i+1).'. '.$q;
+                if(strlen(implode("\n\n",$list))+strlen($line)>3500){
+                    $notice($uid,implode("\n\n",$list),true);
+                    $list=[];
+                }
+                $list[]=$line;
+            }
+            if($list)$notice($uid,implode("\n\n",$list),true);
+        }else $notice($uid,"Редакция HIStory\n/invite — пригласить автора\n/answers — посмотреть ответы\n/questions — список вопросов\n/preview — как выглядит первое сообщение автора");
         return;
     }
     if($role!=='author'){
@@ -106,25 +143,25 @@ function editorial_handle(PDO $db,array $cfg,array $update,callable $send):void 
     }
     $step=1+(int)editorial_query($db,'SELECT COALESCE(MAX(step),0) FROM editorial_answers')->fetchColumn();
     if($txt==='/start'||$txt==='/question'||str_starts_with($txt,'/start ')){
-        $notice($uid,editorial_prompt($step),true);return;
+        $notice($uid,editorial_prompt($questions,$step),true);return;
     }
-    if(!isset(editorial_questions()[$step-1])){
+    if(!isset($questions[$step-1])){
         $notice($uid,'Анкета уже заполнена. Спасибо!',true);return;
     }
     if($txt===''||str_starts_with($txt,'/')||strlen($txt)>3000){
         $notice($uid,'Пришли ответ на текущий вопрос одним коротким текстовым сообщением. /question покажет вопрос снова.',true);return;
     }
-    $next=editorial_atomic($db,function()use($db,$txt,$update){
+    $next=editorial_atomic($db,function()use($db,$txt,$update,$questions){
         $q=editorial_query($db,'INSERT OR IGNORE INTO editorial_updates(id) VALUES(?)',[$update['update_id']]);
         if(!$q->rowCount())return null;
         $step=1+(int)editorial_query($db,'SELECT COALESCE(MAX(step),0) FROM editorial_answers')->fetchColumn();
-        if(!isset(editorial_questions()[$step-1]))return null;
+        if(!isset($questions[$step-1]))return null;
         editorial_query($db,'INSERT INTO editorial_answers(step,body,received) VALUES(?,?,?)',[$step,$txt,time()]);
         return $step+1;
     });
     if(!$next)return;
-    $notice($uid,"Ответ записан.\n\n".editorial_prompt($next),true);
-    if($owner&&!isset(editorial_questions()[$next-1])){
+    $notice($uid,"Ответ записан.\n\n".editorial_prompt($questions,$next),true);
+    if($owner&&!isset($questions[$next-1])){
         try{$notice((int)$owner,'Автор ответил на все вопросы второй главы. Посмотреть: /answers.',true);}
         catch(Throwable){error_log('HIStory editorial: completion notice not delivered');}
     }
