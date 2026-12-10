@@ -57,3 +57,30 @@ $rejectAmount=function($method,$payload)use($api){
 stars_handle(['update_id'=>19,'message'=>$msg+['text'=>'/start support_999999']],$db,$config,$rejectAmount);
 need(str_contains($calls[array_key_last($calls)][1]['text'],'не принял эту сумму'),'provider rejects without rounding');
 echo "PASS Stars minimum/maximum, ownership, checkout, once-only receipt and support\n";
+
+$menuDb=stars_db(':memory:');
+$menuCalls=[];
+$menuApi=function($method,$payload)use(&$menuCalls){$menuCalls[]=[$method,$payload];};
+$simulate=function($id,$text,$as=501,$type='private')use($menuDb,$config,$menuApi){
+    stars_handle(['update_id'=>$id,'message'=>['from'=>['id'=>$as],'chat'=>['id'=>$as,'type'=>$type],'text'=>$text]],$menuDb,$config,$menuApi);
+};
+$simulate(201,'/start');
+need($menuCalls[0][1]['reply_markup']['keyboard'][0][0]['web_app']['url']==='https://historyflota.dpdns.org/','open canonical HIStory');
+$simulate(202,'/donate');
+need($menuCalls[1][1]['reply_markup']['keyboard'][2][0]['text']==='Своя сумма','custom choice present');
+$simulate(203,'250 ⭐');
+need($menuCalls[2][0]==='sendInvoice'&&$menuCalls[2][1]['prices'][0]['amount']===250,'preset amount');
+$simulate(204,'7');
+need(count($menuCalls)===3,'no spontaneous invoice from a number');
+$simulate(205,'Своя сумма');
+$simulate(206,'1.5');
+need($menuCalls[4][0]==='sendMessage','no invoice for decimal');
+$simulate(207,'99 000');
+need($menuCalls[5][0]==='sendInvoice'&&$menuCalls[5][1]['prices'][0]['amount']===99000,'exact grouped custom amount');
+$simulate(208,'/donate 7');
+need($menuCalls[6][0]==='sendInvoice'&&$menuCalls[6][1]['prices'][0]['amount']===7,'exact command amount');
+$simulate(209,'Назад');
+need(isset($menuCalls[7][1]['reply_markup']['keyboard'][0][0]['web_app']),'back to home');
+$simulate(210,'/donate',501,'group');
+need(count($menuCalls)===8,'no automated payment menu in group');
+echo "PASS native HIStory start, donate presets, custom and direct commands\n";
