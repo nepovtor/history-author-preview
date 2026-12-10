@@ -25,22 +25,54 @@ body{margin:0;background:var(--ground);color:var(--ink);font:16px/1.5 system-ui,
 h1{font:400 clamp(4.05rem,12vw,9.5rem)/.87 Georgia,'Times New Roman',serif;letter-spacing:-.078em;margin:24px 0 26px;text-wrap:balance}
 h1 span{display:block;color:var(--brass)}
 .caption{color:var(--muted);font-size:clamp(.94rem,2vw,1.08rem);margin:0}
+[hidden]{display:none!important}
 .support-trigger{margin-top:24px;color:var(--brass);font:inherit;cursor:pointer}
-.support{width:min(420px,calc(100% - 32px));max-height:calc(100% - 32px);overflow:auto;border:1px solid var(--rule);border-radius:16px;padding:22px;background:#1f2923;color:var(--ink)}
-.support::backdrop{background:#0b100de0}
-.support-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
-.support h2{margin:0;font:400 clamp(1.45rem,6vw,1.9rem) Georgia,serif;color:var(--brass)}
-.support p{margin:12px 0;color:var(--muted);font-size:.875rem}
-.support-close{flex:none;padding-inline:12px;font-size:1.2rem;cursor:pointer}
-.support-presets{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin:12px 0}
+.support{--sheet:#1f2923;--sheet-pad:clamp(16px,5vw,25px);width:min(440px,calc(100% - 24px));max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px);overflow:hidden;border:1px solid var(--rule);border-radius:18px;padding:0;background:var(--sheet);color:var(--ink);box-shadow:0 12px 40px #0e140f66}
+.support[open]{display:flex;flex-direction:column}
+.support::backdrop{background:#0b100de6}
+.support-head{flex:none;padding:var(--sheet-pad) var(--sheet-pad) 0}
+.support-headrow{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.support-kicker{display:flex;align-items:center;gap:7px;color:var(--brass);font-size:.77rem;font-weight:650;letter-spacing:.04em}
+.support h2{margin:0;font:400 clamp(1.45rem,6vw,1.9rem) Georgia,serif;color:var(--ink)}
+.support p{margin:8px 0;color:var(--muted);font-size:.84rem}
+.support .support-close{flex:none;display:grid;place-items:center;width:44px;min-height:44px;padding:0;border-radius:12px;font-size:1.55rem;font-weight:400;line-height:1;cursor:pointer}
+.support-form{min-height:0;display:flex;flex:1;flex-direction:column}
+.support-options{min-height:0;padding:13px var(--sheet-pad);overflow-y:auto;overscroll-behavior:contain}
+.support-label{display:block;color:var(--ink);font-weight:650;font-size:.86rem}
+.support-presets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:6px 0 8px}
 .support-presets button,.support-action,.support-custom-toggle{justify-content:center;cursor:pointer}
-.support-custom-toggle{width:100%;margin-bottom:10px}
-.support-presets [aria-pressed=true],.support-custom-toggle[aria-expanded=true]{border-color:var(--brass);color:var(--brass)}
-.support label{display:block;font-size:.875rem}
-.support input{display:block;width:100%;margin-top:5px;border:1px solid #6c7565;border-radius:8px;background:#181f1b;color:var(--ink);font:inherit;min-height:46px;padding:8px 12px}
-.support-action{width:100%;margin-top:14px}
-.support-action:disabled{opacity:.55;cursor:not-allowed}
-.support .support-status{margin-bottom:0;min-height:1.5em}
+.support-presets button{min-height:44px;font-size:.94rem;font-variant-numeric:tabular-nums}
+.support-presets [aria-pressed=true],.support-custom-toggle[aria-expanded=true]{border-color:var(--brass);background:#3c4332;color:var(--brass)}
+.support-custom-toggle{width:100%;margin-bottom:4px;justify-content:space-between;min-height:44px}
+.support-custom-arrow{font-size:1.1rem;line-height:1;color:var(--brass)}
+.support-custom-toggle[aria-expanded=true] .support-custom-arrow{transform:rotate(45deg)}
+#support-custom{margin-top:7px}
+.support label{display:block;font-size:.82rem;color:var(--muted)}
+.support input{display:block;width:100%;margin-top:4px;border:1px solid #6c7565;border-radius:8px;background:#181f1b;color:var(--ink);font:inherit;min-height:44px;padding:7px 12px;scroll-margin-block:8px}
+.support input:focus-visible{outline:2px solid var(--brass);outline-offset:-2px}
+.support input[aria-invalid=true]{border-color:#e4a397}
+.support-help{margin-top:7px;color:var(--muted);font-size:.79rem}
+.support-help summary{display:flex;align-items:center;gap:8px;min-height:44px;width:fit-content;padding:0 4px;cursor:pointer;color:var(--brass);text-underline-offset:.16em;text-decoration:underline}
+.support-help summary::-webkit-details-marker{display:none}
+.support-help summary:focus-visible{outline:2px solid var(--brass);outline-offset:1px}
+.support-help p{margin-top:0;font-size:.79rem}
+.support-bottom{flex:none;border-top:1px solid var(--rule);padding:10px var(--sheet-pad) max(13px,env(safe-area-inset-bottom));background:#18221c}
+.support-totalrow{display:flex;gap:8px;justify-content:space-between;align-items:baseline;color:var(--muted);font-size:.82rem}
+.support-total{font-weight:760;color:var(--brass);font-size:1.05rem;font-variant-numeric:tabular-nums;text-align:right;overflow-wrap:anywhere}
+.support .support-action{width:100%;margin-top:7px;min-height:46px;background:var(--brass);color:#18221c;border-color:var(--brass);font-weight:760;overflow-wrap:anywhere;text-align:center}
+.support .support-action:hover:not(:disabled){background:#ead3a3}
+.support .support-action:disabled{background:#303930;color:var(--muted);border-color:#687062;cursor:not-allowed}
+.support .support-status{margin:6px 0 0;color:var(--ink);font-size:.8rem}
+.support .support-status:empty{margin:0}
+.support .support-mode{margin:6px 0 0;font-size:.76rem;line-height:1.35}
+@media(max-width:600px){
+  .support{inset:auto 0 0;margin:0 auto;width:min(100%,440px);max-height:calc(100vh - 10px);max-height:calc(100dvh - 10px);border-radius:17px 17px 0 0;border-bottom:0}
+}
+@media(max-height:500px){
+  .support-head{padding-top:10px}
+  .support-kicker,.support-head .support-intro{display:none}
+  .support-options{padding-top:7px;padding-bottom:7px}
+}
 .foot{border-top:1px solid var(--rule);padding-top:16px;display:flex;align-items:center;justify-content:space-between;gap:12px}
 .back{display:inline-flex;gap:9px;min-height:46px;align-items:center;padding:8px 14px;border:1px solid #6c7565;border-radius:8px;background:var(--panel);color:var(--ink);font-weight:620;font-size:.88rem;text-decoration:none}
 .back:hover{border-color:var(--brass)}
@@ -97,25 +129,40 @@ h1 span{display:block;color:var(--brass)}
 </main>
 <dialog class="support" aria-labelledby="support-title" data-telegram-payments="on">
   <div class="support-head">
-    <h2 id="support-title">Поддержать HIStory</h2>
-    <form method="dialog"><button class="back support-close" aria-label="Закрыть" autofocus>×</button></form>
+    <div class="support-headrow">
+      <div>
+        <span class="support-kicker"><span aria-hidden="true">★</span> Telegram Stars</span>
+        <h2 id="support-title">Поддержать HIStory</h2>
+      </div>
+      <form method="dialog"><button class="back support-close" aria-label="Закрыть" autofocus>×</button></form>
+    </div>
+    <p class="support-intro">Добровольный вклад в проект. Доступ к главам не меняется.</p>
   </div>
-  <p>Добровольная поддержка проекта. Это не покупка главы.</p>
-  <p id="support-mode"><strong>Тестовый режим.</strong> Звёзды не списываются.</p>
-  <form id="support-form" novalidate>
-    <div class="support-presets" role="group" aria-label="Быстрый выбор">
-      <button class="back" type="button" data-stars="100" aria-pressed="true">100 ⭐</button>
-      <button class="back" type="button" data-stars="250" aria-pressed="false">250 ⭐</button>
-      <button class="back" type="button" data-stars="500" aria-pressed="false">500 ⭐</button>
-      <button class="back" type="button" data-stars="1000" aria-pressed="false">1 000 ⭐</button>
+  <form class="support-form" id="support-form" novalidate>
+    <div class="support-options">
+      <div class="support-label" id="support-presets-title">Выберите сумму</div>
+      <div class="support-presets" role="group" aria-labelledby="support-presets-title">
+        <button class="back" type="button" data-stars="100" aria-pressed="true">100 ⭐</button>
+        <button class="back" type="button" data-stars="250" aria-pressed="false">250 ⭐</button>
+        <button class="back" type="button" data-stars="500" aria-pressed="false">500 ⭐</button>
+        <button class="back" type="button" data-stars="1000" aria-pressed="false">1 000 ⭐</button>
+      </div>
+      <button class="back support-custom-toggle" type="button" aria-controls="support-custom" aria-expanded="false">Своя сумма <span class="support-custom-arrow" aria-hidden="true">+</span></button>
+      <div id="support-custom" hidden>
+        <label for="support-amount">Количество звёзд</label>
+        <input id="support-amount" type="text" inputmode="numeric" placeholder="Например, 137" autocomplete="off" aria-describedby="support-status">
+      </div>
+      <details class="support-help">
+        <summary>Вопрос по оплате?</summary>
+        <p>В чате бота HIStory отправь <code>/paysupport</code>. Ответ придёт в тот же чат.</p>
+      </details>
     </div>
-    <button class="back support-custom-toggle" type="button" aria-controls="support-custom" aria-expanded="false">Своя сумма</button>
-    <div id="support-custom" hidden>
-      <label for="support-amount">Количество звёзд</label>
-      <input id="support-amount" type="text" inputmode="numeric" placeholder="Например, 137" autocomplete="off" aria-describedby="support-status">
+    <div class="support-bottom">
+      <div class="support-totalrow"><span id="support-total-label">Итого</span><output id="support-total" class="support-total" aria-labelledby="support-total-label" aria-live="off">100 ⭐</output></div>
+      <button class="back support-action" type="submit" aria-describedby="support-mode">Проверить · 100 ⭐</button>
+      <p class="support-mode" id="support-mode">Предпросмотр. Звёзды не спишутся.</p>
+      <p class="support-status" id="support-status" role="status"></p>
     </div>
-    <button class="back support-action" type="submit">Проверить · 100 ⭐</button>
-    <p class="support-status" id="support-status" role="status"></p>
   </form>
 </dialog>
 <script>
@@ -125,6 +172,7 @@ h1 span{display:block;color:var(--brass)}
   const form = document.querySelector('#support-form');
   const amount = document.querySelector('#support-amount');
   const status = document.querySelector('#support-status');
+  const total = document.querySelector('#support-total');
   const custom = document.querySelector('#support-custom');
   const customToggle = form.querySelector('.support-custom-toggle');
   let chosenPreset = '100';
@@ -136,7 +184,7 @@ h1 span{display:block;color:var(--brass)}
   const actionLabel = livePayments ? 'Перейти в Telegram' : 'Проверить';
   if (livePayments) {
     document.querySelector('#support-mode').textContent =
-      'Списание произойдёт только после твоего подтверждения в Telegram.';
+      'Звёзды спишутся только после подтверждения в Telegram.';
   }
   const selected = () => {
     if (custom.hidden) return BigInt(chosenPreset);
@@ -153,6 +201,7 @@ h1 span{display:block;color:var(--brass)}
     const value = selected();
     choices.forEach(button => button.setAttribute('aria-pressed', custom.hidden && button.dataset.stars === chosenPreset));
     amount.setAttribute('aria-invalid', String(value === null && amount.value.trim() !== ''));
+    total.textContent = value === null ? '—' : format.format(value) + ' ⭐';
     action.disabled = value === null;
     action.textContent = value === null ? actionLabel : actionLabel + ' · ' + format.format(value) + ' ⭐';
     status.textContent = value === null
@@ -162,11 +211,20 @@ h1 span{display:block;color:var(--brass)}
   function showCustom(show) {
     custom.hidden = !show;
     customToggle.setAttribute('aria-expanded', String(show));
-    if (show) amount.focus();
     refresh();
+    if (show) {
+      amount.focus({preventScroll:true});
+      amount.scrollIntoView({block:'nearest'});
+    }
   }
   trigger.addEventListener('click', () => { if (!dialog.open) { refresh(); dialog.showModal(); } });
   dialog.addEventListener('close', () => trigger.focus());
+  dialog.addEventListener('click', event => {
+    if (event.target !== dialog) return;
+    const area = dialog.getBoundingClientRect();
+    if (event.clientX < area.left || event.clientX > area.right ||
+        event.clientY < area.top || event.clientY > area.bottom) dialog.close();
+  });
   amount.addEventListener('input', refresh);
   customToggle.addEventListener('click', () => showCustom(custom.hidden));
   choices.forEach(button => button.addEventListener('click', () => {
