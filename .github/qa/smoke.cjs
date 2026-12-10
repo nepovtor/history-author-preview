@@ -59,6 +59,41 @@ async function update(p){
   await saved(p);
 }
 
+async function telegramLaunchRoutes(browser){
+  const srv=await server(repo);
+  const c=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,reducedMotion:'reduce'});
+  const data='tgWebAppData=query_id%3Ddemo%26user%3Dfixture%26hash%3Dmock&tgWebAppVersion=10.4&tgWebAppPlatform=ios';
+  try{
+    const p=await c.newPage();
+    await p.goto(srv.url+'?launch=telegram#'+data);
+    await p.locator('.home-copy h1').waitFor();
+    assert.equal(new URL(p.url()).hash,'#home');
+    assert.equal(new URL(p.url()).search,'?launch=telegram');
+    assert.equal(await p.evaluate(()=>history.length),2,'launch replaces the existing entry rather than adding one');
+    await ready(p);
+
+    await p.goto(srv.url+'#film/1/1&'+data);
+    await p.locator('.film-caption').waitFor();
+    assert.equal(new URL(p.url()).hash,'#film/1/1');
+    await p.goto(srv.url+'#chapter/2?'+data);
+    await p.locator('.reader-article h1').waitFor();
+    assert.equal(new URL(p.url()).hash,'#chapter/2');
+
+    for(const bad of ['#missing-route','#missing-route&'+data,'#lookalike-tgWebAppData=fixture']){
+      await p.goto(srv.url+bad);
+      await p.getByRole('heading',{name:'Страница не найдена',exact:true}).waitFor();
+      assert.equal(new URL(p.url()).hash,bad.split('&')[0]);
+    }
+
+    await c.setOffline(true);
+    const off=await c.newPage();
+    await off.goto(srv.url+'#tgWebAppVersion=10.4&tgWebAppPlatform=ios');
+    await off.locator('.home-copy h1').waitFor();
+    assert.equal(new URL(off.url()).hash,'#home');
+    console.log('PASS Telegram launch opens home online/offline, preserves real reader routes and keeps unknown links as 404');
+  }finally{await c.close();await srv.close();}
+}
+
 async function readAndResume(browser){
   const srv=await server(repo);
   const c=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,reducedMotion:'reduce'});
@@ -272,6 +307,7 @@ async function main(){
   if(process.env.HISTORY_CHROMIUM)launch.executablePath=process.env.HISTORY_CHROMIUM;
   const browser=await chromium.launch(launch);
   try{
+    await telegramLaunchRoutes(browser);
     await chapterTwoTeaser(browser);
     await readAndResume(browser);
     for(const [label,sha] of sources)await upgradeSaved(browser,tmp,label,sha);
