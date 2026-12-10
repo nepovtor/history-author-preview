@@ -21,6 +21,15 @@ function stars_atomic(PDO $db, callable $fn): mixed {
     try { $out=$fn(); $db->exec('COMMIT'); return $out; }
     catch (Throwable $e) { $db->exec('ROLLBACK'); throw $e; }
 }
+final class StarsInvoiceAmountRejected extends RuntimeException {}
+function stars_parse_amount(string $input): ?int {
+    if (!preg_match('/\A[0-9]+\z/',$input)) return null;
+    $value=ltrim($input,'0');
+    $max=(string)PHP_INT_MAX;
+    if ($value===''||strlen($value)>strlen($max)||
+        (strlen($value)===strlen($max)&&strcmp($value,$max)>0)) return null;
+    return (int)$value;
+}
 function stars_api(string $token, string $method, array $params, ?string $diagnostics=null): void {
     $curl = curl_init('https://api.telegram.org/bot'.$token.'/'.$method);
     curl_setopt_array($curl, [CURLOPT_POST=>true, CURLOPT_RETURNTRANSFER=>true,
@@ -37,12 +46,16 @@ function stars_api(string $token, string $method, array $params, ?string $diagno
             'method'=>$method,'errno'=>$errno,'http'=>$http,'api_code'=>(int)($response['error_code']??0),
             'kind'=>is_string($response['description']??null)&&preg_match('/(?:chat not found|invoice|currency|price|timeout|bot was blocked)/i',$response['description'],$m)?strtolower($m[0]):null
         ]),LOCK_EX);
+        if ($method==='sendInvoice' && $http===400 && is_string($response['description']??null) &&
+            preg_match('/(?:invalid\s+prices|amount|price|STARS_INVOICE_INVALID)/i',$response['description'])) {
+            throw new StarsInvoiceAmountRejected('Telegram rejected this invoice amount');
+        }
         throw new RuntimeException('Telegram method failed');
     }
 }
 function stars_payment_matches(array $payment): bool {
     $n=$payment['total_amount']??null;
-    return ($payment['currency']??null)==='XTR' && is_int($n) && $n>=100 && $n<=10000 &&
+    return ($payment['currency']??null)==='XTR' && is_int($n) && $n>=1 &&
         is_string($payment['invoice_payload']??null) &&
         preg_match('/\Asupport:[a-f0-9]{48}\z/',$payment['invoice_payload'])===1;
 }
@@ -135,10 +148,10 @@ function stars_handle(array $update, PDO $db, array $config, callable $api): voi
         }
         return;
     }
-    if(!($config['accept_new']??false)||!preg_match('/\A\/start(?:@history_three_years_bot)? support_([0-9]{1,5})\z/i',$txt,$match))return;
-    $amount=(int)$match[1];
-    if($amount<100||$amount>10000){
-        $api('sendMessage',['chat_id'=>$uid,'text'=>'Выбери от 100 до 10 000 ⭐ в анонсе HIStory.']);
+    if(!($config['accept_new']??false)||!preg_match('/\A\/start(?:@history_three_years_bot)? support_([^\s]{1,48})\z/i',$txt,$match))return;
+    $amount=stars_parse_amount($match[1]);
+    if($amount===null){
+        $api('sendMessage',['chat_id'=>$uid,'text'=>'Введи целое число от 1 ⭐ в анонсе HIStory.']);
         return;
     }
     if(!is_int($update['update_id']??null))return;
@@ -152,7 +165,11 @@ function stars_handle(array $update, PDO $db, array $config, callable $api): voi
         return $id;
     });
     if(!$id)return;
-    $api('sendInvoice',['chat_id'=>$uid,'title'=>'Поддержка HIStory',
-        'description'=>'Добровольная поддержка проекта. Доступ к главам не меняется.','payload'=>$id,'currency'=>'XTR',
-        'provider_token'=>'','prices'=>[['label'=>'Поддержка HIStory','amount'=>$amount]],'start_parameter'=>'support_'.$amount]);
+    try {
+        $api('sendInvoice',['chat_id'=>$uid,'title'=>'Поддержка HIStory',
+            'description'=>'Добровольная поддержка проекта. Доступ к главам не меняется.','payload'=>$id,'currency'=>'XTR',
+            'provider_token'=>'','prices'=>[['label'=>'Поддержка HIStory','amount'=>$amount]],'start_parameter'=>'support_'.$amount]);
+    } catch (StarsInvoiceAmountRejected) {
+        $api('sendMessage',['chat_id'=>$uid,'text'=>'Telegram не принял эту сумму для одного счёта. Выбери другую сумму в HIStory. Звёзды не списаны.']);
+    }
 }

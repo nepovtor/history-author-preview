@@ -13,9 +13,9 @@ stars_handle($start,$db,$config,$api);
 need(count($calls)===1 && $calls[0][0]==='sendInvoice','one invoice');
 $invoice=$calls[0][1];
 need($invoice['currency']==='XTR'&&$invoice['prices'][0]['amount']===100,'currency and minimum');
-stars_handle(['update_id'=>2,'message'=>$msg+['text'=>'/start support_10000']],$db,$config,$api);
-need($calls[1][1]['prices'][0]['amount']===10000,'maximum');
-stars_handle(['update_id'=>3,'message'=>$msg+['text'=>'/start support_10001']],$db,$config,$api);
+stars_handle(['update_id'=>2,'message'=>$msg+['text'=>'/start support_99000']],$db,$config,$api);
+need($calls[1][1]['prices'][0]['amount']===99000,'custom large amount');
+stars_handle(['update_id'=>3,'message'=>$msg+['text'=>'/start support_0']],$db,$config,$api);
 need($calls[2][0]!=='sendInvoice','reject outside range');
 $p=['currency'=>'XTR','invoice_payload'=>$invoice['payload'],'total_amount'=>100];
 $bad=['id'=>'invalid','from'=>['id'=>202]]+$p;
@@ -40,4 +40,20 @@ need(count($calls)===9,'only owner can reply');
 $admin=['from'=>['id'=>999],'chat'=>['id'=>999,'type'=>'private']];
 stars_handle(['message'=>$admin+['text'=>'/answer '.$id.' Ответ']],$db,$config,$api);
 need($calls[9][1]['chat_id']===201 && str_contains($calls[9][1]['text'],'Ответ'),'answer through the bot');
+foreach (['1'=>1,'6'=>6,'7'=>7,'00137'=>137,'99000'=>99000] as $input=>$result) {
+    need(stars_parse_amount((string)$input)===$result,'exact custom amount');
+}
+foreach (['0','-1','1.5','9223372036854775808'] as $badAmount) {
+    need(stars_parse_amount($badAmount)===null,'reject invalid/overflowing amount');
+}
+foreach ([6,7] as $n) {
+    stars_handle(['update_id'=>10+$n,'message'=>$msg+['text'=>'/start support_'.$n]],$db,$config,$api);
+    need($calls[array_key_last($calls)][1]['prices'][0]['amount']===$n,'exact small invoice');
+}
+$rejectAmount=function($method,$payload)use($api){
+    if($method==='sendInvoice')throw new StarsInvoiceAmountRejected('fixture');
+    $api($method,$payload);
+};
+stars_handle(['update_id'=>19,'message'=>$msg+['text'=>'/start support_999999']],$db,$config,$rejectAmount);
+need(str_contains($calls[array_key_last($calls)][1]['text'],'не принял эту сумму'),'provider rejects without rounding');
 echo "PASS Stars minimum/maximum, ownership, checkout, once-only receipt and support\n";
