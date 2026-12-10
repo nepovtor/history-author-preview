@@ -7,6 +7,8 @@ function stars_db(string $file): PDO {
     $db->exec('CREATE TABLE IF NOT EXISTS donations(id TEXT PRIMARY KEY, uid INTEGER NOT NULL,
         amount INTEGER NOT NULL, created INTEGER NOT NULL, checkout TEXT UNIQUE,
         charge TEXT UNIQUE, paid INTEGER, update_id INTEGER UNIQUE NOT NULL)');
+    $db->exec('CREATE TABLE IF NOT EXISTS support_tickets(id TEXT PRIMARY KEY, uid INTEGER NOT NULL,
+        created INTEGER NOT NULL, update_id INTEGER UNIQUE NOT NULL)');
     return $db;
 }
 function stars_query(PDO $db, string $sql, array $params = []): PDOStatement {
@@ -90,9 +92,47 @@ function stars_handle(array $update, PDO $db, array $config, callable $api): voi
     }
     $txt=$m['text']??'';
     if(!is_string($txt))return;
-    if(preg_match('/\A\/paysupport(?:@history_three_years_bot)?\z/i',$txt)){
-        $api('sendMessage',['chat_id'=>$uid,'text'=>'Помощь с поддержкой HIStory: '.$config['contact']."\nНе присылай пароли, коды или данные карты.",
+    if (preg_match('/\A\/paysupport(?:@history_three_years_bot)?\z/i',$txt)) {
+        $api('sendMessage',['chat_id'=>$uid,'text'=>"Помощь с оплатой HIStory: напиши /support и свой вопрос одним сообщением.
+".
+            "Пример: /support Звёзды списались, а подтверждения нет.
+".
+            "Сообщение получит команда HIStory. Не указывай пароли, коды или данные карты."]);
+        return;
+    }
+    $admin=$config['support_admin_id']??null;
+    if (is_int($admin)&&$admin>0&&preg_match('/\A\/support(?:@history_three_years_bot)?\s+(.+)\z/isu',$txt,$mSupport)) {
+        $body=trim($mSupport[1]);
+        if($body===''||strlen($body)>1600){
+            $api('sendMessage',['chat_id'=>$uid,'text'=>'Сократи вопрос и отправь его снова через /support.']);
+            return;
+        }
+        if(!is_int($update['update_id']??null))return;
+        $ticket=stars_atomic($db,function()use($db,$uid,$update){
+            if(stars_query($db,'SELECT 1 FROM support_tickets WHERE update_id=?',[$update['update_id']])->fetchColumn())return null;
+            if((int)stars_query($db,'SELECT COUNT(*) FROM support_tickets WHERE uid=? AND created > ?',[$uid,time()-300])->fetchColumn()>=3)return null;
+            $id=bin2hex(random_bytes(6));
+            stars_query($db,'INSERT INTO support_tickets(id,uid,created,update_id) VALUES(?,?,?,?)',[$id,$uid,time(),$update['update_id']]);
+            return $id;
+        });
+        if(!$ticket)return;
+        $api('sendMessage',['chat_id'=>$admin,'text'=>"HIStory · Обращение $ticket
+".$body."
+
+Ответить: /answer $ticket текст",
             'link_preview_options'=>['is_disabled'=>true]]);
+        $api('sendMessage',['chat_id'=>$uid,'text'=>"Обращение $ticket передано команде HIStory. Ответ придёт сюда."]);
+        return;
+    }
+    if ($uid===$admin && preg_match('/\A\/answer(?:@history_three_years_bot)? ([a-f0-9]{12})\s+(.+)\z/isu',$txt,$mAnswer)) {
+        $answer=trim($mAnswer[2]);
+        $receiver=stars_query($db,'SELECT uid FROM support_tickets WHERE id=?',[$mAnswer[1]])->fetchColumn();
+        if($receiver!==false&&$answer!==''&&strlen($answer)<=1600){
+            $api('sendMessage',['chat_id'=>(int)$receiver,'text'=>"Ответ команды HIStory · {$mAnswer[1]}
+".$answer,
+                'link_preview_options'=>['is_disabled'=>true]]);
+            $api('sendMessage',['chat_id'=>$admin,'text'=>'Ответ отправлен от имени бота.']);
+        }
         return;
     }
     if(!($config['accept_new']??false)||!preg_match('/\A\/start(?:@history_three_years_bot)? support_([0-9]{1,5})\z/i',$txt,$match))return;

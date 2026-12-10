@@ -21,7 +21,7 @@ $update=json_decode($input,true);
 if (!is_array($update)) end_request(400);
 if (!preg_match('/\A[0-9]+:[A-Za-z0-9_-]+\z/',$config['token']??'') ||
     ($config['bot']??'')!=='history_three_years_bot' ||
-    !preg_match('#\Ahttps://t\.me/[A-Za-z0-9_]{5,32}\z#',$config['contact']??'')) end_request(503);
+    (!is_int($config['support_admin_id']??null)||$config['support_admin_id']<1)) end_request(503);
 umask(0077);
 require __DIR__.'/support-stars-core.php';
 try {
