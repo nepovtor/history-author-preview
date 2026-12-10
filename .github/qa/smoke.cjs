@@ -143,7 +143,7 @@ async function upgradeSaved(browser,tmp,label,sha){
 
 async function failedArtworkUpgrade(browser,tmp){
   const changed=await fs.mkdtemp(path.join(tmp,'changed-'));
-  for(const name of ['app.js','glass.js','index.html','manifest.webmanifest','offline-assets.json','offline.js','storage.js','story.js','styles.css','sw.js','vendor','icons','assets']){
+  for(const name of ['app.js','glass.js','index.html','chapter-2.html','manifest.webmanifest','offline-assets.json','offline.js','storage.js','story.js','styles.css','sw.js','vendor','icons','assets']){
     await fs.cp(path.join(repo,name),path.join(changed,name),{recursive:true});
   }
   const original=newest.assets.find(x=>x.startsWith('assets/scene-01-'));
@@ -189,12 +189,51 @@ async function failedArtworkUpgrade(browser,tmp){
   }finally{await c.close();await srv.close();}
 }
 
+async function showChapters(page,viewport){
+  if(viewport.width>=900){
+    await page.locator('.desktop-bar [data-open-menu]').click();
+    await page.locator('#menu-dialog > a[href="#chapters"]').click();
+  }else{
+    await page.locator('.home-chapters-link').click();
+  }
+}
+
+async function chapterTwoTeaser(browser){
+  const srv=await server(repo);
+  try{
+    for(const viewport of [{width:390,height:844},{width:1440,height:900}]){
+      const ctx=await browser.newContext({viewport});
+      try{
+        const page=await ctx.newPage();
+        await page.goto(srv.url+'#home');
+        await ready(page);
+        await showChapters(page,viewport);
+        await page.getByRole('link',{name:/Глава 2/}).click();
+        await page.waitForURL('**/chapter-2.html');
+        assert.equal((await page.locator('h1').innerText()).replace(/\s+/g,' '),'Глава вторая');
+        assert.equal(await page.locator('.caption').innerText(),'Вторая глава готовится.');
+        assert(await page.locator('.back').isVisible());
+        assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+        await page.getByRole('link',{name:'К первой главе'}).click();
+        await page.waitForURL('**/#home');
+        await showChapters(page,viewport);
+        await ctx.setOffline(true);
+        await page.getByRole('link',{name:/Глава 2/}).click();
+        await page.waitForURL('**/chapter-2.html');
+        assert.equal((await page.locator('h1').innerText()).replace(/\s+/g,' '),'Глава вторая');
+      }finally{await ctx.close();}
+    }
+    console.log('PASS chapter 2 announcement is reachable and readable on mobile and desktop, online and offline');
+  }finally{await srv.close();}
+}
+
 async function main(){
   const tmp=await fs.mkdtemp(path.join(os.tmpdir(),'history-qa-'));
   const launch={headless:true};
   if(process.env.HISTORY_CHROMIUM)launch.executablePath=process.env.HISTORY_CHROMIUM;
   const browser=await chromium.launch(launch);
   try{
+    await chapterTwoTeaser(browser);
     await readAndResume(browser);
     for(const [label,sha] of sources)await upgradeSaved(browser,tmp,label,sha);
     await failedArtworkUpgrade(browser,tmp);
