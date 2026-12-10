@@ -189,6 +189,15 @@ async function failedArtworkUpgrade(browser,tmp){
   }finally{await c.close();await srv.close();}
 }
 
+async function showChapters(page,viewport){
+  if(viewport.width>=900){
+    await page.locator('.desktop-bar [data-open-menu]').click();
+    await page.locator('#menu-dialog > a[href="#chapters"]').click();
+  }else{
+    await page.locator('.home-chapters-link').click();
+  }
+}
+
 async function chapterTwoTeaser(browser){
   const srv=await server(repo);
   try{
@@ -198,7 +207,7 @@ async function chapterTwoTeaser(browser){
         const page=await ctx.newPage();
         await page.goto(srv.url+'#home');
         await ready(page);
-        await page.locator('.home-chapters-link').click();
+        await showChapters(page,viewport);
         await page.getByRole('link',{name:/Глава 2/}).click();
         await page.waitForURL('**/chapter-2.html');
         assert.equal((await page.locator('h1').innerText()).replace(/\s+/g,' '),'Глава вторая');
@@ -207,7 +216,7 @@ async function chapterTwoTeaser(browser){
         assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
         await page.getByRole('link',{name:'К первой главе'}).click();
         await page.waitForURL('**/#home');
-        await page.locator('.home-chapters-link').click();
+        await showChapters(page,viewport);
         await ctx.setOffline(true);
         await page.getByRole('link',{name:/Глава 2/}).click();
         await page.waitForURL('**/chapter-2.html');
