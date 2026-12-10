@@ -93,3 +93,26 @@ ed_need(str_contains($sent[array_key_last($sent)]['text'],'100. Дополнит
 $update(33,101,'/answers');
 ed_need(str_contains($sent[count($sent)-2]['text'],'Пропущено: 1')&&str_contains($sent[array_key_last($sent)]['text'],'Пропущен.'),'owner can distinguish skips from replies');
 echo "PASS long bank, pagination, and optional questions\n";
+
+$update(34,303,'/removeauthor');
+ed_need($db->query("SELECT COUNT(*) FROM editorial_roles WHERE role='author'")->fetchColumn()===1,'author cannot revoke own or others access');
+$update(35,303,'Ответ для архива');
+$update(36,101,'/removeauthor');
+ed_need($db->query("SELECT COUNT(*) FROM editorial_roles WHERE role='author'")->fetchColumn()===0,'owner revokes author');
+ed_need($db->query('SELECT COUNT(*) FROM editorial_answers')->fetchColumn()===0,'clean progress for future author');
+ed_need($db->query('SELECT body FROM editorial_archive WHERE step=2')->fetchColumn()==='Ответ для архива','answers archived before clearing');
+ed_need(count(editorial_bank($db))===102,'question bank remains unchanged');
+$update(37,303,'/question');
+ed_need($sent[array_key_last($sent)]['chat_id']===101,'revoked author cannot receive private prompts');
+$update(38,101,'/authorstatus');
+ed_need(str_contains($sent[array_key_last($sent)]['text'],'Активного автора нет. Активных приглашений нет.'),'status exposes no personal data');
+$update(39,101,'/archive');
+ed_need($sent[array_key_last($sent)]['protect_content']&&str_contains($sent[array_key_last($sent)]['text'],'Ответ для архива'),'owner can access private archive');
+$update(40,101,'/invite');
+preg_match('/start=author_([A-Za-z0-9_-]{32})/',$sent[array_key_last($sent)]['text'],$m);
+$update(41,404,'/start author_'.$m[1]);
+$update(36,101,'/removeauthor');
+ed_need((int)$db->query("SELECT uid FROM editorial_roles WHERE role='author'")->fetchColumn()===404,'replayed removal does not affect a successor');
+$update(42,404,'/question');
+ed_need(str_contains($sent[array_key_last($sent)]['text'],'Вопрос 1 из 102'),'new author starts at first question');
+echo "PASS owner-only revocation, private archive, progress reset, replay protection\n";

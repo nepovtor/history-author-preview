@@ -17,7 +17,8 @@ function editorial_db(string $path):PDO {
         CREATE TABLE IF NOT EXISTS editorial_invite (singleton INTEGER PRIMARY KEY CHECK(singleton=1), digest TEXT NOT NULL, expires INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS editorial_answers (step INTEGER PRIMARY KEY, body TEXT NOT NULL, received INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS editorial_updates (id INTEGER PRIMARY KEY);
-        CREATE TABLE IF NOT EXISTS editorial_question_bank (step INTEGER PRIMARY KEY, body TEXT NOT NULL)");
+        CREATE TABLE IF NOT EXISTS editorial_question_bank (step INTEGER PRIMARY KEY, body TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS editorial_archive (batch INTEGER NOT NULL, step INTEGER NOT NULL, question TEXT NOT NULL, body TEXT NOT NULL, received INTEGER NOT NULL, PRIMARY KEY(batch,step))");
     return $db;
 }
 function editorial_query(PDO $db,string $sql,array $args=[]):PDOStatement {
@@ -63,6 +64,24 @@ function editorial_save_questions(PDO $db,array $new): string {
         return $active?'Добавил вопросов: '.count($new).'. Предыдущие вопросы и ответы сохранены.':'Сохранил вопросов: '.count($next).'.';
     });
 }
+function editorial_remove_author(PDO $db,int $updateId):?string {
+    return editorial_atomic($db,function()use($db,$updateId){
+        $update=editorial_query($db,'INSERT OR IGNORE INTO editorial_updates(id) VALUES(?)',[$updateId]);
+        if(!$update->rowCount())return null;
+        editorial_query($db,'DELETE FROM editorial_invite');
+        $author=editorial_query($db,"DELETE FROM editorial_roles WHERE role='author'");
+        if(!$author->rowCount())return 'Активного автора нет. Старые приглашения недействительны.';
+        $answers=editorial_query($db,'SELECT step,body,received FROM editorial_answers ORDER BY step')->fetchAll(PDO::FETCH_ASSOC);
+        if($answers){
+            $bank=editorial_bank($db);
+            $batch=1+(int)editorial_query($db,'SELECT COALESCE(MAX(batch),0) FROM editorial_archive')->fetchColumn();
+            foreach($answers as $a)editorial_query($db,'INSERT INTO editorial_archive(batch,step,question,body,received) VALUES(?,?,?,?,?)',
+                [$batch,$a['step'],$bank[(int)$a['step']-1]??'',$a['body'],$a['received']]);
+            editorial_query($db,'DELETE FROM editorial_answers');
+        }
+        return 'Доступ предыдущего автора отключён. Старые приглашения недействительны.'.($answers?' Его ответы сохранены: /archive.':' Сохранённых ответов не было.');
+    });
+}
 function editorial_handle(PDO $db,array $cfg,array $update,callable $send):void {
     $m=$update['message']??[];
     $uid=$m['from']['id']??null;
@@ -100,7 +119,22 @@ function editorial_handle(PDO $db,array $cfg,array $update,callable $send):void 
         return;
     }
     if($role==='owner'){
-        if($txt==='/invite'){
+        if($txt==='/removeauthor'){
+            $result=editorial_remove_author($db,$update['update_id']);
+            if($result!==null)$notice($uid,$result,true);
+        }elseif($txt==='/authorstatus'){
+            $author=editorial_query($db,"SELECT 1 FROM editorial_roles WHERE role='author'")->fetchColumn();
+            $invite=editorial_query($db,'SELECT 1 FROM editorial_invite WHERE expires>?',[time()])->fetchColumn();
+            $notice($uid,($author?'Автор подключён.':'Активного автора нет.').($invite?' Есть действующее приглашение.':' Активных приглашений нет.'),true);
+        }elseif(preg_match('/\A\/archive(?: ([1-9][0-9]{0,5})(?: ([1-9][0-9]?))?)?\z/',$txt,$match)){
+            $batch=(int)($match[1]??editorial_query($db,'SELECT COALESCE(MAX(batch),0) FROM editorial_archive')->fetchColumn());
+            $page=(int)($match[2]??1);
+            $cnt=(int)editorial_query($db,'SELECT COUNT(*) FROM editorial_archive WHERE batch=?',[$batch])->fetchColumn();
+            if(!$cnt){$notice($uid,'Сохранённых ответов в архиве нет.',true);return;}
+            $rows=editorial_query($db,'SELECT step,question,body FROM editorial_archive WHERE batch=? ORDER BY step LIMIT 10 OFFSET '.(($page-1)*10),[$batch])->fetchAll(PDO::FETCH_ASSOC);
+            $notice($uid,"Архив $batch: записей $cnt. Страница $page. Другие страницы: /archive $batch 2",true);
+            foreach($rows as $row)$notice($uid,$row['step'].'. '.$row['question']."\n\n".($row['body']===''?'Пропущен.':'Ответ: '.$row['body']),true);
+        }elseif($txt==='/invite'){
             $author=editorial_query($db,"SELECT 1 FROM editorial_roles WHERE role='author'")->fetchColumn();
             if($author){$notice($uid,'Автор уже подключён. Его ответы: /answers.');return;}
             $key=rtrim(strtr(base64_encode(random_bytes(24)),'+/','-_'),'=');
@@ -161,7 +195,8 @@ function editorial_handle(PDO $db,array $cfg,array $update,callable $send):void 
     if(!$skip&&($txt===''||str_starts_with($txt,'/')||strlen($txt)>3000)){
         $notice($uid,'Пришли ответ на текущий вопрос одним коротким текстовым сообщением. /question покажет вопрос снова.',true);return;
     }
-    $next=editorial_atomic($db,function()use($db,$txt,$update,$questions,$skip){
+    $next=editorial_atomic($db,function()use($db,$txt,$update,$questions,$skip,$uid){
+        if(!editorial_query($db,"SELECT 1 FROM editorial_roles WHERE role='author' AND uid=?",[$uid])->fetchColumn())return null;
         $q=editorial_query($db,'INSERT OR IGNORE INTO editorial_updates(id) VALUES(?)',[$update['update_id']]);
         if(!$q->rowCount())return null;
         $step=1+(int)editorial_query($db,'SELECT COALESCE(MAX(step),0) FROM editorial_answers')->fetchColumn();
