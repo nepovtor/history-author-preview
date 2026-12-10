@@ -180,7 +180,7 @@ function render() {
     default:html=`<section class="page"><h1 class="page-heading">Страница не найдена</h1><p class="intro">Откройте первую главу и выберите эпизод.</p><a class="primary" href="#chapters">К первой главе</a></section>`;header('HIStory');active='home';
   }
   const targetY=readerIndex===null?0:Number(state.offsets[readerIndex]?.y||0);
-  $('#screen').innerHTML=html;stopFramePrefetch();document.body.classList.toggle('film-mode',route==='film');nav(active);applySettings();$('#screen').scrollTop=0;$('#screen').focus({preventScroll:true});updateFilmAdvance();window.historyGlass?.refresh();showTapHint();updateConflicts();watchFilmImage();window.historyOffline?.refresh();
+  $('#screen').innerHTML=html;stopFramePrefetch();document.body.classList.toggle('film-mode',route==='film');nav(active);applySettings();$('#screen').scrollTop=0;$('#screen').focus({preventScroll:true});updateFilmAdvance();showTapHint();updateConflicts();watchFilmImage();window.historyOffline?.refresh();
   const restore=()=>{if(renderVersion!==version)return;$('#screen').scrollTop=Number.isFinite(targetY)?Math.max(0,targetY):0;requestAnimationFrame(()=>requestAnimationFrame(()=>{if(renderVersion===version)restoring=false;}));};
   const img=$('.reader-image');if(img&&!img.complete){img.addEventListener('load',restore,{once:true});img.addEventListener('error',restore,{once:true});}else restore();
   document.title=(route==='film'?STORY[state.current].title+' — ':readerIndex!==null?STORY[readerIndex].title+' — ':'')+'HIStory';
@@ -197,7 +197,6 @@ function snapshotFilm(film){
   layer.className='route-snapshot';layer.setAttribute('aria-hidden','true');layer.inert=true;
   copy.querySelector('.film-tap-hint')?.remove();
   layer.append(copy);
-  window.historyGlass?.freezeSnapshot(film,copy);
   return {layer,captionTop:film.querySelector('.film-caption').scrollTop};
 }
 function runScreenMotion(motion,target,frames,duration){

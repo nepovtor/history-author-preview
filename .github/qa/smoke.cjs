@@ -77,6 +77,11 @@ async function readAndResume(browser){
     }finally{releaseArt();}
     await visibleArt(p);
     await p.locator('.image-loading').waitFor({state:'hidden'});
+    assert.equal(await p.locator('liquid-glass').count(),0);
+    assert.deepEqual(await p.locator('.film-arrow').evaluate(button=>{
+      const css=getComputedStyle(button);
+      return [css.backgroundColor,css.backdropFilter];
+    }),['rgb(38, 52, 45)','none']);
     await p.locator('.film-next').click();
     await p.waitForURL(/#film\/1\/2$/);
     await p.close();
@@ -101,7 +106,7 @@ async function readAndResume(browser){
     await p.waitForURL(/#film\/7\/1$/);
     await p.locator('.film-arrow').click();
     await p.waitForURL(/#interest$/);
-    console.log('PASS stories: slow-image indicator, iPhone-sized layout, both branches, and resume after closing');
+    console.log('PASS stories: matte opaque controls, slow-image indicator, iPhone-sized layout, both branches, and resume after closing');
   }finally{await c.close();await srv.close();}
 }
 
