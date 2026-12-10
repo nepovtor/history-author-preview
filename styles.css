@@ -372,3 +372,23 @@ svg.icon{width:20px;height:20px;stroke-width:1.5}
 @media(max-height:500px){
   .phone > .bottom-nav > a{min-height:44px}
 }
+
+/* Keep the branch controls in the first view on phones; short layouts can
+   scroll the content independently of the bottom dock. */
+@media(max-width:699px), (max-width:899px) and (max-height:600px){
+  .interest-page{
+    --interest-gutter-left:max(20px,env(safe-area-inset-left));
+    --interest-gutter-right:max(20px,env(safe-area-inset-right));
+    padding:18px var(--interest-gutter-right) 24px var(--interest-gutter-left);
+  }
+  .interest-page .interest-art{
+    height:clamp(112px,calc(100dvh - 516px - env(safe-area-inset-top) - env(safe-area-inset-bottom)),260px);
+    margin:-18px calc(-1 * var(--interest-gutter-right)) 14px calc(-1 * var(--interest-gutter-left));
+  }
+  .interest-page .page-heading{font-size:clamp(23px,7vw,28px)}
+  .interest-page .interest-copy{font-size:15px;line-height:1.45;margin-bottom:14px}
+  .interest-page .interest-options{gap:8px}
+  .interest-page .interest-link{min-height:54px;padding:10px 12px;gap:12px}
+  .interest-page .interest-link span{min-width:0;overflow-wrap:anywhere}
+  .interest-page .text-link{display:inline-block;margin-top:12px}
+}

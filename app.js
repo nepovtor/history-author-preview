@@ -128,7 +128,8 @@ function film(i, step) {
   const approved=s.frames?.[scene.paragraph];
   const artwork=approved?.src??(showSparring?'assets/scene-15-03067b2ee9.webp':i===0&&scene.paragraph>=2?'assets/scene-03-5733dda75a.webp':i===7?'assets/map-v1-4d37c1c241.webp':null);
   const artLabel=approved?.alt??(showSparring?'Автор в защите во втором раунде':i===0&&step>=2?'Герой в поезде':i===7?'Иллюстрация маршрута к Севастополю':'');
-  const back=step>0?filmLink(i,step-1):i>0?filmLink(i-1,FILM_SCENES[i-1].length-1):'#chapters';
+  const fromChoice=step===0&&history.state?.historyChoiceEntry===filmLink(i,0);
+  const back=fromChoice?'#interest':step>0?filmLink(i,step-1):i>0?filmLink(i-1,FILM_SCENES[i-1].length-1):'#chapters';
   const nextLabel=step+1===count?(i===3?'Выбрать интересующую тему':i===7?'Завершить эпизод':'Следующий эпизод'):'Следующий фрагмент';
   return `<section class="film ${artwork?'':'film-text-only'}" aria-label="Эпизод ${i+1}: ${s.title}" style="--cinema-position:50% ${CINEMA_Y[i][step]}%">
     <div class="film-picture ${artwork?'':'film-no-picture'} ${showSparring?'film-sparring':''}" ${artwork?'':'role="img" aria-label="Место для кадра эпизода"'}>${artwork?`<img src="${artwork}" alt="${esc(artLabel)}" decoding="async"><div class="image-error" role="status" hidden><p>Кадр не загрузился. Текст можно читать дальше.</p><button class="primary" data-retry-image>Загрузить кадр</button></div>`:'<span>Место для кадра</span>'}</div>
@@ -301,6 +302,15 @@ function downloadNotes(){
 document.addEventListener('click',e=>{
   const target=e.target.closest('button,a');if(!target)return;
   if(target.matches('.phone > .bottom-nav > a')&&!e.defaultPrevented&&e.button===0&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey&&target.hash!==location.hash)pendingTabRoute=target.hash;
+  // Record only explicit choices, not direct links or ordinary sequential reading.
+  // Entry-local state survives reload and browser Back/Forward without changing shared links.
+  if((route==='interest'||route==='decision')&&target.matches('.interest-options .interest-link')&&
+     !e.defaultPrevented&&e.button===0&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey){
+    e.preventDefault();
+    history.pushState({historyChoiceEntry:target.hash},'',target.hash);
+    navigate();
+    return;
+  }
   if(target.matches('[data-scene-photo]')){const img=$('.film-picture img');if(!img?.naturalWidth){toast('Кадр пока не загрузился. Повторите загрузку.');return;}$('#photo-title').textContent='Кадр — '+STORY[state.current].title;$('#large-photo').src=img.currentSrc||img.src;$('#large-photo').alt=img.alt;$('#photo-caption').textContent=img.alt;$('#photo-dialog').showModal();return;}
   if(target.matches('[data-retry-image]')){const img=$('.film-picture img');target.closest('.image-error').hidden=true;img.src=img.getAttribute('src');return;}
   if(target.matches('[data-resolve-note],[data-resolve-draft]')){const note=$('[data-note]'),id=note.dataset.note,variants=[store.storedNote(id),...(store.conflicts[id]||[]).map(v=>v.text)].filter((v,i,a)=>a.indexOf(v)===i);store.resolve(id,target.hasAttribute('data-resolve-draft')?note.value:variants[Number(target.dataset.resolveNote)]);return;}
@@ -314,6 +324,16 @@ document.addEventListener('click',e=>{
       updateFilmAdvance();
       return;
     }
+  }
+  const choiceEntry=history.state?.historyChoiceEntry;
+  // Keep the chooser context while moving within the selected episode, but not into the next one.
+  if(route==='film'&&choiceEntry&&target.matches('.film-arrow,.film-next')&&
+     !e.defaultPrevented&&e.button===0&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey&&
+     target.hash.startsWith(choiceEntry.slice(0,-1))){
+    e.preventDefault();
+    history.pushState({historyChoiceEntry:choiceEntry},'',target.hash);
+    navigate();
+    return;
   }
   if(target.closest('#menu-dialog')&&target.tagName==='A')$('#menu-dialog').close();
   if(target.matches('[data-complete]')){const i=Number(target.dataset.complete);if(!state.completed.includes(i))state.completed.push(i);persist();}
