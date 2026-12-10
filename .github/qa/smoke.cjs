@@ -143,7 +143,7 @@ async function upgradeSaved(browser,tmp,label,sha){
 
 async function failedArtworkUpgrade(browser,tmp){
   const changed=await fs.mkdtemp(path.join(tmp,'changed-'));
-  for(const name of ['app.js','glass.js','index.html','manifest.webmanifest','offline-assets.json','offline.js','storage.js','story.js','styles.css','sw.js','vendor','icons','assets']){
+  for(const name of ['app.js','glass.js','index.html','chapter-2.html','manifest.webmanifest','offline-assets.json','offline.js','storage.js','story.js','styles.css','sw.js','vendor','icons','assets']){
     await fs.cp(path.join(repo,name),path.join(changed,name),{recursive:true});
   }
   const original=newest.assets.find(x=>x.startsWith('assets/scene-01-'));
@@ -201,7 +201,7 @@ async function chapterTwoTeaser(browser){
         await page.locator('.home-chapters-link').click();
         await page.getByRole('link',{name:/Глава 2/}).click();
         await page.waitForURL('**/chapter-2.html');
-        assert.equal(await page.locator('h1').innerText(),'Глава вторая');
+        assert.equal((await page.locator('h1').innerText()).replace(/\s+/g,' '),'Глава вторая');
         assert.equal(await page.locator('.caption').innerText(),'Вторая глава готовится.');
         assert(await page.locator('.back').isVisible());
         assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
@@ -211,7 +211,7 @@ async function chapterTwoTeaser(browser){
         await ctx.setOffline(true);
         await page.getByRole('link',{name:/Глава 2/}).click();
         await page.waitForURL('**/chapter-2.html');
-        assert.equal(await page.locator('h1').innerText(),'Глава вторая');
+        assert.equal((await page.locator('h1').innerText()).replace(/\s+/g,' '),'Глава вторая');
       }finally{await ctx.close();}
     }
     console.log('PASS chapter 2 announcement is reachable and readable on mobile and desktop, online and offline');
