@@ -1,11 +1,11 @@
 /* HIStory controls use the pinned MIT simple-liquid-glass optical layer. */
 (()=>{
   const reduced=matchMedia('(prefers-reduced-transparency: reduce)'),motion=matchMedia('(prefers-reduced-motion: reduce)');
-  const selectors='.primary,.icon-button,.film-exit,.film-arrow,.film-next,.setting-buttons button,.interest-link,.map-pin,.diary-selector,.bottom-nav,.continue-card,dialog,.menu-action,.chapter-item,.bonus-item';
+  const selectors='.primary,.icon-button,.film-exit,.film-arrow,.film-next,.setting-buttons button,.interest-link,.map-pin,.diary-selector,.continue-card,dialog,.menu-action,.chapter-item,.bonus-item';
   const mounted=new Map();let frame=0;
   function sourceFor(host){
     if(host.closest('.film'))return document.querySelector('.film-picture img')?'.film-picture':null;
-    if(host.matches('.bottom-nav,dialog'))return '#screen';
+    if(host.matches('dialog'))return '#screen';
     if(host.matches('.home-copy .primary,.continue-card'))return '.home-art';
     if(host.matches('.interest-link'))return '.interest-art';
     if(host.matches('.map-pin'))return '.map-sheet>img';

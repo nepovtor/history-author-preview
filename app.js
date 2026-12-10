@@ -104,12 +104,17 @@ function updateFilmAdvance() {
   next.setAttribute('aria-label',more?'Прочитать дальше':next.dataset.nextLabel);
 }
 function header(title, sub='') { $('#header-title').textContent=title; $('#header-subtitle').textContent=sub; $('#header-subtitle').hidden=!sub; $('#header-back').innerHTML=icon(route==='home'?'anchor':'back'); $('#header-back').setAttribute('aria-label',route==='home'?'О приложении':['settings','diary'].includes(route)?'Вернуться к чтению':'На главный экран'); }
+const tabs=[['home','История','home'],['map','Карта','map'],['diary','Дневник','book'],['archive','Архив','archive'],['bonus','Бонусы','star']];
+let pendingTabRoute=null;
 function nav(active) {
-  const links=[['home','История','home'],['map','Карта','map'],['diary','Дневник','book'],['archive','Архив','archive'],['bonus','Бонусы','star']];
-  const html=links.map(([id,label,ic])=>`<a href="#${id}" ${active===id?'aria-current="page"':''}>${icon(ic)}<span>${label}</span></a>`).join('');
-  $('.bottom-nav').style.setProperty('--tab-index',Math.max(0,links.findIndex(([id])=>id===active)));
-  $('.bottom-nav').innerHTML=html;
-  $('#desktop-nav').innerHTML=html.replaceAll('<a href=', '<a class="menu-action" href=');
+  for(const [selector,style] of [['.phone > .bottom-nav',''],['#desktop-nav','menu-action']]){
+    const bar=$(selector);
+    if(!bar.firstElementChild)bar.innerHTML=tabs.map(([id,label,ic])=>`<a class="${style}" href="#${id}">${icon(ic)}<span>${label}</span></a>`).join('');
+    for(const link of bar.children){
+      if(link.getAttribute('href')==='#'+active)link.setAttribute('aria-current','page');
+      else link.removeAttribute('aria-current');
+    }
+  }
 }
 function progress(i) { if(state.completed.includes(i)) return 100; return Math.max(Math.round((state.offsets[i]?.ratio||0)*100),Number.isInteger(state.filmSteps[i])?Math.round(state.filmSteps[i]/FILM_SCENES[i].length*100):0); }
 function home() { const i=state.current,s=STORY[i];return `<section class="home"><div class="home-art" aria-hidden="true"><img src="assets/cover-v1-737935930f.webp" alt=""></div><div class="home-copy"><h1 class="wordmark">HIStory<span class="red-star" aria-hidden="true">★</span></h1><p class="home-subtitle">Реальная история<br>службы на флоте</p><a class="primary" href="${readingLink()}"><span class="play-triangle" aria-hidden="true"></span>Начать читать</a></div><a class="continue-card" href="${readingLink()}">${s.image?`<img src="${s.image}" alt="">`:`<span class="continue-placeholder" aria-hidden="true">${i+1}</span>`}<div><small>Глава 1 · эпизод ${i+1} из 8</small><strong>${s.title}</strong><div class="progress-row"><div class="progress"><span style="width:${progress(i)}%"></span></div><em>${progress(i)}%</em></div></div>${icon('next')}</a><a class="home-chapters-link" href="#chapters">Глава 1 · Все эпизоды</a></section>`; }
@@ -197,7 +202,8 @@ function snapshotPhone() {
 function navigate() {
   const version=++navigationVersion, previous=screenMotion;
   previous?.animation?.cancel();
-  if(reducedMotion.matches||!$('.phone').animate){
+  const fromTab=pendingTabRoute===location.hash;pendingTabRoute=null;
+  if(fromTab||reducedMotion.matches||!$('.phone').animate){
     previous?.layer.remove();screenMotion=null;render();return;
   }
   const layer=previous?.layer.isConnected?previous.layer:snapshotPhone();
@@ -290,6 +296,7 @@ function downloadNotes(){
 
 document.addEventListener('click',e=>{
   const target=e.target.closest('button,a');if(!target)return;
+  if(target.matches('.phone > .bottom-nav > a')&&!e.defaultPrevented&&e.button===0&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey&&target.hash!==location.hash)pendingTabRoute=target.hash;
   if(target.matches('[data-scene-photo]')){const img=$('.film-picture img');if(!img?.naturalWidth){toast('Кадр пока не загрузился. Повторите загрузку.');return;}$('#photo-title').textContent='Кадр — '+STORY[state.current].title;$('#large-photo').src=img.currentSrc||img.src;$('#large-photo').alt=img.alt;$('#photo-caption').textContent=img.alt;$('#photo-dialog').showModal();return;}
   if(target.matches('[data-retry-image]')){const img=$('.film-picture img');target.closest('.image-error').hidden=true;img.src=img.getAttribute('src');return;}
   if(target.matches('[data-resolve-note],[data-resolve-draft]')){const note=$('[data-note]'),id=note.dataset.note,variants=[store.storedNote(id),...(store.conflicts[id]||[]).map(v=>v.text)].filter((v,i,a)=>a.indexOf(v)===i);store.resolve(id,target.hasAttribute('data-resolve-draft')?note.value:variants[Number(target.dataset.resolveNote)]);return;}

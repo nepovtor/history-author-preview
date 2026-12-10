@@ -345,3 +345,27 @@ svg.icon{width:20px;height:20px;stroke-width:1.5}
  .film-text-only .film-track{margin-top:0}.film-tap-hint{display:none}
  .home{min-height:600px}.bottom-nav{max-width:480px;padding-block:2px}.bottom-nav a{min-height:44px}
 }
+
+
+/* Keep the section bar independent from the animated reading canvas. */
+.phone > .bottom-nav{
+  position:absolute;z-index:7;inset:auto max(8px,env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));
+  display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px;max-width:480px;margin-inline:auto;padding:5px;
+  color:#e4e6dc;background:#17241f;border:1px solid #536259;border-radius:20px;
+  box-shadow:0 6px 20px #080e0bb0;backdrop-filter:none;-webkit-backdrop-filter:none;
+}
+.phone > .bottom-nav::before,.phone > .bottom-nav::after{content:none}
+.phone > .bottom-nav > a{
+  min-width:0;min-height:54px;padding:4px 1px;gap:4px;border-radius:14px;color:#c5d0c8;
+  font-size:clamp(10px,2.9vw,13px);line-height:1.15;font-weight:600;white-space:nowrap;touch-action:manipulation;
+}
+.phone > .bottom-nav > a .icon{width:20px;height:20px;flex:none}
+.phone > .bottom-nav > a[aria-current="page"]{color:#ffe0a6;background:#34443a;box-shadow:inset 0 0 0 1px #e9c98a55}
+.phone > .bottom-nav > a:active{color:#fff3dc;background:#43564a}
+.phone > .bottom-nav > a:focus-visible{outline:2px solid #ffe0a6;outline-offset:-2px}
+.route-snapshot .bottom-nav{visibility:hidden!important}
+.film-mode .phone > .bottom-nav{display:none}
+@media(min-width:900px) and (min-height:501px){.phone > .bottom-nav{display:none}}
+@media(max-height:500px){
+  .phone > .bottom-nav > a{min-height:44px}
+}
