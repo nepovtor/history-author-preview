@@ -45,7 +45,7 @@ function editorial_bank(PDO $db):array {
     return editorial_query($db,'SELECT body FROM editorial_question_bank ORDER BY step')->fetchAll(PDO::FETCH_COLUMN)?:editorial_questions();
 }
 function editorial_prompt(array $q,int $step):string {
-    return isset($q[$step-1])?"Вопрос $step из ".count($q).":\n".$q[$step-1]
+    return isset($q[$step-1])?"Вопрос $step из ".count($q).":\n".$q[$step-1].(count($q)>24?"\n\nНе помнишь? /skip":"")
         :'Спасибо! Ответы сохранены и доступны редактору. Они не публикуются.';
 }
 function editorial_welcome(array $q):string {
@@ -57,7 +57,7 @@ function editorial_save_questions(PDO $db,array $new): string {
         if($old===$new||array_slice($old,-count($new))===$new)return 'Этот набор уже сохранён.';
         $active=(bool)editorial_query($db,"SELECT 1 FROM editorial_roles WHERE role='author'")->fetchColumn();
         $next=$active?array_merge($old,$new):$new;
-        if(count($next)>24)return 'Не сохранено: в анкете может быть не более 24 вопросов.';
+        if(count($next)>120)return 'Не сохранено: в анкете может быть не более 120 вопросов.';
         editorial_query($db,'DELETE FROM editorial_question_bank');
         foreach($next as $i=>$q)editorial_query($db,'INSERT INTO editorial_question_bank(step,body) VALUES(?,?)',[$i+1,$q]);
         return $active?'Добавил вопросов: '.count($new).'. Предыдущие вопросы и ответы сохранены.':'Сохранил вопросов: '.count($next).'.';
@@ -114,18 +114,27 @@ function editorial_handle(PDO $db,array $cfg,array $update,callable $send):void 
             $lines=explode("\n",$txt);
             array_shift($lines);
             $new=array_values(array_filter(array_map('trim',$lines),static fn($q)=>$q!==''));
-            if(!$new||count($new)>12||array_filter($new,static fn($q)=>strlen($q)>800)){
-                $notice($uid,"Пришли одним сообщением: /setquestions на первой строке, до 12 коротких вопросов ниже, по одному на строку.",true);
+            if(!$new||count($new)>30||array_filter($new,static fn($q)=>strlen($q)>800)){
+                $notice($uid,"Пришли одним сообщением: /setquestions на первой строке, до 30 коротких вопросов ниже, по одному на строку.",true);
                 return;
             }
             $notice($uid,editorial_save_questions($db,$new)."\n/preview — первое сообщение, /questions — все вопросы.",true);
-        }elseif($txt==='/answers'){
-            $rows=editorial_query($db,'SELECT step,body FROM editorial_answers ORDER BY step')->fetchAll(PDO::FETCH_ASSOC);
-            $notice($uid,'Ответы: '.count($rows).' из '.count($questions).'.',true);
-            foreach($rows as $row)$notice($uid,editorial_prompt($questions,(int)$row['step'])."\n\nОтвет: ".$row['body'],true);
-        }elseif($txt==='/questions'){
+        }elseif(preg_match('/\A\/answers(?: ([1-9][0-9]?))?\z/',$txt,$pageMatch)){
+            $page=(int)($pageMatch[1]??1);
+            $answered=(int)editorial_query($db,"SELECT COUNT(*) FROM editorial_answers WHERE body<>''")->fetchColumn();
+            $skipped=(int)editorial_query($db,"SELECT COUNT(*) FROM editorial_answers WHERE body=''")->fetchColumn();
+            $rows=editorial_query($db,'SELECT step,body FROM editorial_answers ORDER BY step LIMIT 10 OFFSET '.(($page-1)*10))->fetchAll(PDO::FETCH_ASSOC);
+            $summary='Ответы: '.$answered.' из '.count($questions).'.'.($skipped?" Пропущено: $skipped.":'');
+            if($answered+$skipped>10)$summary.=" Страница $page. Другие страницы: /answers 2, /answers 3 и т. д.";
+            $notice($uid,$summary,true);
+            foreach($rows as $row)$notice($uid,editorial_prompt($questions,(int)$row['step']).($row['body']===''?"\n\nПропущен.":"\n\nОтвет: ".$row['body']),true);
+        }elseif(preg_match('/\A\/questions(?: ([1-9][0-9]?))?\z/',$txt,$pageMatch)){
             $list=[];
-            foreach($questions as $i=>$q){
+            $page=(int)($pageMatch[1]??1);
+            $offset=($page-1)*20;
+            if(count($questions)>24)$list[]='Всего '.count($questions).' вопросов. Страница '.$page.' из '.(int)ceil(count($questions)/20).'. Другие страницы: /questions 2, /questions 3 и т. д.';
+            $shown=count($questions)>24?array_slice($questions,$offset,20,true):$questions;
+            foreach($shown as $i=>$q){
                 $line=($i+1).'. '.$q;
                 if(strlen(implode("\n\n",$list))+strlen($line)>3500){
                     $notice($uid,implode("\n\n",$list),true);
@@ -148,21 +157,22 @@ function editorial_handle(PDO $db,array $cfg,array $update,callable $send):void 
     if(!isset($questions[$step-1])){
         $notice($uid,'Анкета уже заполнена. Спасибо!',true);return;
     }
-    if($txt===''||str_starts_with($txt,'/')||strlen($txt)>3000){
+    $skip=$txt==='/skip';
+    if(!$skip&&($txt===''||str_starts_with($txt,'/')||strlen($txt)>3000)){
         $notice($uid,'Пришли ответ на текущий вопрос одним коротким текстовым сообщением. /question покажет вопрос снова.',true);return;
     }
-    $next=editorial_atomic($db,function()use($db,$txt,$update,$questions){
+    $next=editorial_atomic($db,function()use($db,$txt,$update,$questions,$skip){
         $q=editorial_query($db,'INSERT OR IGNORE INTO editorial_updates(id) VALUES(?)',[$update['update_id']]);
         if(!$q->rowCount())return null;
         $step=1+(int)editorial_query($db,'SELECT COALESCE(MAX(step),0) FROM editorial_answers')->fetchColumn();
         if(!isset($questions[$step-1]))return null;
-        editorial_query($db,'INSERT INTO editorial_answers(step,body,received) VALUES(?,?,?)',[$step,$txt,time()]);
+        editorial_query($db,'INSERT INTO editorial_answers(step,body,received) VALUES(?,?,?)',[$step,$skip?'':$txt,time()]);
         return $step+1;
     });
     if(!$next)return;
-    $notice($uid,"Ответ записан.\n\n".editorial_prompt($questions,$next),true);
+    $notice($uid,($skip?"Вопрос пропущен.":"Ответ записан.")."\n\n".editorial_prompt($questions,$next),true);
     if($owner&&!isset($questions[$next-1])){
-        try{$notice((int)$owner,'Автор ответил на все вопросы второй главы. Посмотреть: /answers.',true);}
+        try{$notice((int)$owner,'Автор завершил анкету по второй главе. Посмотреть: /answers.',true);}
         catch(Throwable){error_log('HIStory editorial: completion notice not delivered');}
     }
 }

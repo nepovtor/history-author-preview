@@ -39,7 +39,7 @@ $update(15,303,'Четвёртая пометка');
 $update(16,303,'Последний кадр');
 ed_need($db->query('SELECT COUNT(*) FROM editorial_answers')->fetchColumn()===5,'save five exact replies');
 ed_need($db->query('SELECT body FROM editorial_answers WHERE step=1')->fetchColumn()==='Первая сцена','no overwrite or duplicate');
-ed_need($sent[array_key_last($sent)]['chat_id']===101&&str_contains($sent[array_key_last($sent)]['text'],'все вопросы'),'private notification');
+ed_need($sent[array_key_last($sent)]['chat_id']===101&&str_contains($sent[array_key_last($sent)]['text'],'завершил анкету'),'private notification');
 $n=count($sent);
 $update(17,604,'/answers');
 $update(18,303,'/answers');
@@ -76,3 +76,20 @@ preg_match('/start=author_([A-Za-z0-9_-]{32})/',$sent[array_key_last($sent)]['te
 $update(5,303,'/start author_'.$m[1]);
 ed_need(str_contains($sent[array_key_last($sent)]['text'],"Вопрос 1 из 2:\nПервый новый вопрос?"),'author gets private custom prompt');
 echo "PASS private editing, previews, append and replace behavior\n";
+
+for($i=0;$i<4;$i++){
+    $extra=array_map(static fn($n)=>"Дополнительный вопрос $n?",range($i*25+1,($i+1)*25));
+    $update(20+$i,101,"/setquestions\n".implode("\n",$extra));
+}
+ed_need(count(editorial_bank($db))===102,'long bank keeps original questions');
+$update(30,303,'/skip');
+$update(30,303,'/skip');
+ed_need($db->query('SELECT COUNT(*) FROM editorial_answers')->fetchColumn()===1,'skip advances once');
+ed_need($db->query('SELECT body FROM editorial_answers WHERE step=1')->fetchColumn()==='','skip is not counted as an answer');
+$update(31,303,'/question');
+ed_need(str_contains($sent[array_key_last($sent)]['text'],"Вопрос 2 из 102")&&str_contains($sent[array_key_last($sent)]['text'],'/skip'),'resume shows progress and skip command');
+$update(32,101,'/questions 5');
+ed_need(str_contains($sent[array_key_last($sent)]['text'],'100. Дополнительный вопрос 98?'),'long bank is paginated');
+$update(33,101,'/answers');
+ed_need(str_contains($sent[count($sent)-2]['text'],'Пропущено: 1')&&str_contains($sent[array_key_last($sent)]['text'],'Пропущен.'),'owner can distinguish skips from replies');
+echo "PASS long bank, pagination, and optional questions\n";
