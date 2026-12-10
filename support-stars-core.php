@@ -19,16 +19,24 @@ function stars_atomic(PDO $db, callable $fn): mixed {
     try { $out=$fn(); $db->exec('COMMIT'); return $out; }
     catch (Throwable $e) { $db->exec('ROLLBACK'); throw $e; }
 }
-function stars_api(string $token, string $method, array $params): void {
+function stars_api(string $token, string $method, array $params, ?string $diagnostics=null): void {
     $curl = curl_init('https://api.telegram.org/bot'.$token.'/'.$method);
     curl_setopt_array($curl, [CURLOPT_POST=>true, CURLOPT_RETURNTRANSFER=>true,
         CURLOPT_POSTFIELDS=>json_encode($params,JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
         CURLOPT_HTTPHEADER=>['Content-Type: application/json'], CURLOPT_FOLLOWLOCATION=>false,
-        CURLOPT_CONNECTTIMEOUT_MS=>1400,CURLOPT_TIMEOUT_MS=>4000]);
+        CURLOPT_IPRESOLVE=>CURL_IPRESOLVE_V4,CURLOPT_CONNECTTIMEOUT_MS=>2300,CURLOPT_TIMEOUT_MS=>6200]);
     $body = curl_exec($curl);
+    $errno=curl_errno($curl);
+    $http=(int)curl_getinfo($curl,CURLINFO_RESPONSE_CODE);
     curl_close($curl);
     $response = is_string($body)?json_decode($body,true):null;
-    if (($response['ok']??false)!==true) throw new RuntimeException('Telegram method failed');
+    if (($response['ok']??false)!==true) {
+        if ($diagnostics!==null) @file_put_contents($diagnostics,json_encode([
+            'method'=>$method,'errno'=>$errno,'http'=>$http,'api_code'=>(int)($response['error_code']??0),
+            'kind'=>is_string($response['description']??null)&&preg_match('/(?:chat not found|invoice|currency|price|timeout|bot was blocked)/i',$response['description'],$m)?strtolower($m[0]):null
+        ]),LOCK_EX);
+        throw new RuntimeException('Telegram method failed');
+    }
 }
 function stars_payment_matches(array $payment): bool {
     $n=$payment['total_amount']??null;

@@ -26,6 +26,6 @@ umask(0077);
 require __DIR__.'/support-stars-core.php';
 try {
     $db=stars_db($private.'/donations.sqlite3');
-    stars_handle($update,$db,$config,fn($method,$params)=>stars_api($config['token'],$method,$params));
+    stars_handle($update,$db,$config,fn($method,$params)=>stars_api($config['token'],$method,$params,$private.'/delivery-error.json'));
 } catch (Throwable) { error_log('HIStory support: webhook update failed'); end_request(503); }
 end_request(200);
