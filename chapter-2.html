@@ -25,6 +25,21 @@ body{margin:0;background:var(--ground);color:var(--ink);font:16px/1.5 system-ui,
 h1{font:400 clamp(4.05rem,12vw,9.5rem)/.87 Georgia,'Times New Roman',serif;letter-spacing:-.078em;margin:24px 0 26px;text-wrap:balance}
 h1 span{display:block;color:var(--brass)}
 .caption{color:var(--muted);font-size:clamp(.94rem,2vw,1.08rem);margin:0}
+.support-trigger{margin-top:24px;color:var(--brass);font:inherit;cursor:pointer}
+.support{width:min(420px,calc(100% - 32px));max-height:calc(100% - 32px);overflow:auto;border:1px solid var(--rule);border-radius:16px;padding:22px;background:#1f2923;color:var(--ink)}
+.support::backdrop{background:#0b100de0}
+.support-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.support h2{margin:0;font:400 clamp(1.45rem,6vw,1.9rem) Georgia,serif;color:var(--brass)}
+.support p{margin:12px 0;color:var(--muted);font-size:.875rem}
+.support-close{flex:none;padding-inline:12px;font-size:1.2rem;cursor:pointer}
+.support-presets{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin:12px 0}
+.support-presets button,.support-action{justify-content:center;cursor:pointer}
+.support-presets [aria-pressed=true]{border-color:var(--brass);color:var(--brass)}
+.support label{display:block;font-size:.875rem}
+.support input{display:block;width:100%;margin-top:5px;border:1px solid #6c7565;border-radius:8px;background:#181f1b;color:var(--ink);font:inherit;min-height:46px;padding:8px 12px}
+.support-action{width:100%;margin-top:14px}
+.support-action:disabled{opacity:.55;cursor:not-allowed}
+.support .support-status{margin-bottom:0;min-height:1.5em}
 .foot{border-top:1px solid var(--rule);padding-top:16px;display:flex;align-items:center;justify-content:space-between;gap:12px}
 .back{display:inline-flex;gap:9px;min-height:46px;align-items:center;padding:8px 14px;border:1px solid #6c7565;border-radius:8px;background:var(--panel);color:var(--ink);font-weight:620;font-size:.88rem;text-decoration:none}
 .back:hover{border-color:var(--brass)}
@@ -72,12 +87,63 @@ h1 span{display:block;color:var(--brass)}
     <div class="mark">Продолжение истории</div>
     <h1 id="chapter-title">Глава <span>вторая</span></h1>
     <p class="caption">Вторая глава готовится.</p>
+    <button class="back support-trigger" type="button" aria-haspopup="dialog"><span aria-hidden="true">★</span> Поддержать проект</button>
   </section>
   <footer class="foot">
     <a class="back" href="./#home"><span aria-hidden="true">←</span> К первой главе</a>
     <span class="state">Анонс</span>
   </footer>
 </main>
+<dialog class="support" aria-labelledby="support-title">
+  <div class="support-head">
+    <h2 id="support-title">Поддержать HIStory</h2>
+    <form method="dialog"><button class="back support-close" aria-label="Закрыть" autofocus>×</button></form>
+  </div>
+  <p>Добровольная поддержка проекта. Это не покупка главы.</p>
+  <p><strong>Тестовый режим.</strong> Звёзды не списываются.</p>
+  <form id="support-form" novalidate>
+    <div class="support-presets" role="group" aria-label="Быстрый выбор">
+      <button class="back" type="button" data-stars="100" aria-pressed="true">100 ⭐</button>
+      <button class="back" type="button" data-stars="500" aria-pressed="false">500 ⭐</button>
+      <button class="back" type="button" data-stars="1000" aria-pressed="false">1 000 ⭐</button>
+      <button class="back" type="button" data-stars="10000" aria-pressed="false">10 000 ⭐</button>
+    </div>
+    <label for="support-amount">Своя сумма от 100 до 10 000 ⭐</label>
+    <input id="support-amount" type="text" inputmode="numeric" pattern="[0-9]{1,5}" maxlength="5" value="100" autocomplete="off" aria-describedby="support-status">
+    <button class="back support-action" type="submit">Проверить · 100 ⭐</button>
+    <p class="support-status" id="support-status" role="status"></p>
+  </form>
+</dialog>
+<script>
+(() => {
+  const trigger = document.querySelector('.support-trigger');
+  const dialog = document.querySelector('.support');
+  const form = document.querySelector('#support-form');
+  const amount = document.querySelector('#support-amount');
+  const status = document.querySelector('#support-status');
+  const action = form.querySelector('[type=submit]');
+  const choices = [...form.querySelectorAll('[data-stars]')];
+  const format = new Intl.NumberFormat('ru');
+  const selected = () => /^[0-9]{1,5}$/.test(amount.value) && Number(amount.value) >= 100 && Number(amount.value) <= 10000 ? Number(amount.value) : null;
+  function refresh() {
+    const value = selected();
+    choices.forEach(button => button.setAttribute('aria-pressed', Number(button.dataset.stars) === value));
+    amount.setAttribute('aria-invalid', String(value === null));
+    action.disabled = value === null;
+    action.textContent = value === null ? 'Проверить' : 'Проверить · ' + format.format(value) + ' ⭐';
+    status.textContent = value === null ? 'Введите целое число от 100 до 10 000.' : '';
+  }
+  trigger.addEventListener('click', () => { if (!dialog.open) { refresh(); dialog.showModal(); } });
+  dialog.addEventListener('close', () => trigger.focus());
+  amount.addEventListener('input', refresh);
+  choices.forEach(button => button.addEventListener('click', () => { amount.value = button.dataset.stars; refresh(); }));
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    const value = selected();
+    if (value === null) { refresh(); return; }
+    status.textContent = 'Выбрано ' + format.format(value) + ' ⭐. Это предпросмотр, звёзды не списаны.';
+  });
+})();
+</script>
 </body>
 </html>
-

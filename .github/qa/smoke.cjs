@@ -212,8 +212,28 @@ async function chapterTwoTeaser(browser){
         await page.waitForURL('**/chapter-2.html');
         assert.equal((await page.locator('h1').innerText()).replace(/\s+/g,' '),'Глава вторая');
         assert.equal(await page.locator('.caption').innerText(),'Вторая глава готовится.');
-        assert(await page.locator('.back').isVisible());
+        assert(await page.locator('footer .back').isVisible());
         assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+        const support=page.getByRole('button',{name:'Поддержать проект'});
+        await support.click();
+        const dialog=page.getByRole('dialog',{name:'Поддержать HIStory'});
+        assert(await dialog.isVisible());
+        const input=dialog.getByRole('textbox');
+        const submit=dialog.getByRole('button',{name:/Проверить/});
+        for(const [amount,allowed] of [['99',false],['100',true],['137',true],['10000',true],['10001',false],['1.5',false],['',false]]){
+          await input.fill(amount);
+          assert.equal(await submit.isEnabled(),allowed,amount);
+        }
+        await dialog.locator('[data-stars="10000"]').click();
+        assert.equal(await input.inputValue(),'10000');
+        const outgoing=[];
+        page.on('request',req=>outgoing.push(req.url()));
+        await submit.click();
+        assert.match(await dialog.getByRole('status').innerText(),/Выбрано 10\s000 ⭐.*звёзды не списаны/);
+        assert.equal(outgoing.length,0);
+        await page.keyboard.press('Escape');
+        assert.equal(await dialog.isVisible(),false);
+        assert(await support.evaluate(el=>document.activeElement===el));
         await page.getByRole('link',{name:'К первой главе'}).click();
         await page.waitForURL('**/#home');
         await showChapters(page,viewport);
