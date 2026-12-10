@@ -1,0 +1,197 @@
+'use strict';
+
+const assert=require('node:assert/strict');
+const fs=require('node:fs/promises');
+const http=require('node:http');
+const os=require('node:os');
+const path=require('node:path');
+const {execFileSync}=require('node:child_process');
+const {chromium}=require('playwright');
+
+const repo=path.resolve(__dirname,'../..');
+const newest=JSON.parse(require('node:fs').readFileSync(path.join(repo,'offline-assets.json')));
+const sources=[
+  ['December 10 release','5e7da523340cdf1c2d293e611842b047a4558085'],
+  ['early offline release','1dcaa5ca5715600923db10315ac88ddad3a5c845']
+];
+const mime={'.html':'text/html;charset=utf-8','.js':'application/javascript','.css':'text/css','.json':'application/json','.webmanifest':'application/manifest+json','.png':'image/png','.webp':'image/webp','.svg':'image/svg+xml'};
+const safePath=(root,request)=>{
+  const raw=new URL(request,'http://127.0.0.1').pathname;
+  const file=path.resolve(root,'.'+(raw==='/'?'/index.html':decodeURIComponent(raw)));
+  return file.startsWith(root+path.sep)?file:null;
+};
+
+async function server(initial){
+  let root=initial, failPath, artworks=[];
+  const listener=http.createServer(async(req,res)=>{
+    try{
+      const p=safePath(root,req.url);
+      if(!p)throw Error('not found');
+      const relative=path.relative(root,p).split(path.sep).join('/');
+      if(relative.startsWith('assets/'))artworks.push(relative);
+      if(relative===failPath){res.writeHead(503).end();return;}
+      const bytes=await fs.readFile(p);
+      res.writeHead(200,{'content-type':mime[path.extname(p)]||'application/octet-stream','cache-control':'no-store'});
+      res.end(bytes);
+    }catch{res.writeHead(404).end();}
+  });
+  await new Promise(resolve=>listener.listen(0,'127.0.0.1',resolve));
+  return {url:'http://127.0.0.1:'+listener.address().port+'/', use(dir,fail){root=dir;failPath=fail;artworks=[];},requests(){return artworks.slice();},close:()=>new Promise(resolve=>listener.close(resolve))};
+}
+
+function archive(sha,dir){
+  execFileSync('tar',['-xf','-','-C',dir],{input:execFileSync('git',['archive',sha],{cwd:repo,maxBuffer:120*1024*1024})});
+}
+const visibleArt=p=>p.waitForFunction(()=>document.querySelector('.film-picture img')?.naturalWidth>0);
+const ready=p=>p.waitForFunction(()=>Boolean(navigator.serviceWorker.controller),null,{timeout:15000});
+const saved=p=>p.waitForFunction(()=>document.querySelector('#offline-status')?.textContent.includes('Первая глава сохранена'),null,{timeout:30000});
+
+async function download(p,url){
+  await p.goto(url+'#settings');
+  await ready(p);
+  await p.locator('[data-offline-download]').click();
+  await saved(p);
+}
+
+async function update(p){
+  await p.evaluate(async()=>{(await navigator.serviceWorker.getRegistration()).update().catch(()=>{});});
+  await p.locator('[data-update-app]').click({timeout:20000});
+  await saved(p);
+}
+
+async function readAndResume(browser){
+  const srv=await server(repo);
+  const c=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,reducedMotion:'reduce'});
+  try{
+    let p=await c.newPage();
+    let releaseArt;
+    const slowArt=new Promise(resolve=>{releaseArt=resolve;});
+    await p.route('**/assets/scene-01-*.webp',async route=>{
+      await slowArt;
+      await route.continue();
+    });
+    try{
+      await p.goto(srv.url+'#film/1/1',{waitUntil:'domcontentloaded'});
+      await p.locator('.image-loading').waitFor({state:'visible',timeout:5000});
+      assert.ok(await p.locator('.film-caption').isVisible(),'text stays readable during image loading');
+    }finally{releaseArt();}
+    await visibleArt(p);
+    await p.locator('.image-loading').waitFor({state:'hidden'});
+    await p.locator('.film-next').click();
+    await p.waitForURL(/#film\/1\/2$/);
+    await p.close();
+    p=await c.newPage();
+    await p.goto(srv.url+'#home');
+    await p.waitForFunction(()=>document.querySelector('.home-copy a')?.getAttribute('href')==='#film/1/2');
+    await p.goto(srv.url+'#interest');
+    const choices=p.locator('.interest-link');
+    assert.equal(await choices.count(),3);
+    const dock=await p.locator('.bottom-nav').boundingBox();
+    const last=await choices.nth(2).boundingBox();
+    assert.ok(last.y+last.height<dock.y,'all choices fit above the bottom dock');
+    await choices.nth(1).click();
+    await p.waitForURL(/#film\/6\/1$/);
+    await p.locator('.film-arrow').click();
+    await p.waitForURL(/#interest$/);
+    await choices.nth(2).click();
+    await p.waitForURL(/#film\/7\/1$/);
+    await p.locator('.film-next').click();
+    await p.waitForURL(/#film\/7\/2$/);
+    await p.locator('.film-arrow').click();
+    await p.waitForURL(/#film\/7\/1$/);
+    await p.locator('.film-arrow').click();
+    await p.waitForURL(/#interest$/);
+    console.log('PASS stories: slow-image indicator, iPhone-sized layout, both branches, and resume after closing');
+  }finally{await c.close();await srv.close();}
+}
+
+async function upgradeSaved(browser,tmp,label,sha){
+  const baseline=await fs.mkdtemp(path.join(tmp,'base-'));archive(sha,baseline);
+  const srv=await server(baseline);
+  const c=await browser.newContext({viewport:{width:390,height:844}});
+  try{
+    const p=await c.newPage();
+    await p.goto(srv.url+'#chapter/1');
+    await p.locator('.reader-top [data-bookmark]').click();
+    await p.waitForFunction(()=>document.querySelector('.reader-top [data-bookmark]')?.getAttribute('aria-pressed')==='true');
+    await p.goto(srv.url+'#diary/1');
+    await p.locator('[data-note]').fill('Smoke test: сохранить заметку');
+    await p.locator('[data-note]').blur();
+    await download(p,srv.url);
+    srv.use(repo);
+    await update(p);
+    assert.deepEqual(srv.requests(),[],'an interface-only update must not download artwork again');
+    assert.equal(await p.evaluate(async name=>{const cache=await caches.open(name);const keys=await cache.keys();return keys.filter(x=>new URL(x.url).pathname.startsWith('/assets/')).length;},newest.cache),37);
+    await c.setOffline(true);
+    const off=await c.newPage();
+    await off.goto(srv.url+'#film/1/1');
+    await visibleArt(off);
+    await off.goto(srv.url+'#diary/1');
+    await off.waitForFunction(()=>document.querySelector('[data-note]')?.value==='Smoke test: сохранить заметку');
+    await off.goto(srv.url+'#chapter/1');
+    await off.waitForFunction(()=>document.querySelector('.reader-top [data-bookmark]')?.getAttribute('aria-pressed')==='true');
+    console.log('PASS offline upgrade from '+label+': 37 illustrations, note, bookmark; no artwork downloaded again');
+  }finally{await c.close();await srv.close();}
+}
+
+async function failedArtworkUpgrade(browser,tmp){
+  const changed=await fs.mkdtemp(path.join(tmp,'changed-'));
+  for(const name of ['app.js','glass.js','index.html','manifest.webmanifest','offline-assets.json','offline.js','storage.js','story.js','styles.css','sw.js','vendor','icons','assets']){
+    await fs.cp(path.join(repo,name),path.join(changed,name),{recursive:true});
+  }
+  const original=newest.assets.find(x=>x.startsWith('assets/scene-01-'));
+  const replacement='assets/scene-01-0123456789.webp';
+  const nextCache='history-chapter-0123456789ab';
+  for(const file of ['offline-assets.json','sw.js','story.js']){
+    const f=path.join(changed,file);
+    let code=(await fs.readFile(f,'utf8')).replaceAll(original,replacement).replaceAll(newest.cache,nextCache);
+    if(file==='sw.js')code=code.replace(/const VERSION="[a-f0-9]+"/,'const VERSION="0123456789ab"');
+    await fs.writeFile(f,code);
+  }
+  await fs.copyFile(path.join(repo,original),path.join(changed,replacement));
+  const srv=await server(repo);
+  const c=await browser.newContext();
+  try{
+    const p=await c.newPage();await download(p,srv.url);
+    srv.use(changed,replacement);
+    await p.evaluate(async()=>{
+      const reg=await navigator.serviceWorker.getRegistration();
+      window.nextWorkerResult=new Promise(resolve=>{
+        reg.addEventListener('updatefound',()=>{
+          const w=reg.installing;
+          w.addEventListener('statechange',()=>{if(w.state==='redundant'||w.state==='installed')resolve(w.state);});
+        },{once:true});
+      });
+      reg.update().catch(()=>{});
+    });
+    assert.equal(await p.evaluate(()=>window.nextWorkerResult),'redundant','an incomplete worker must not be installable');
+    assert.deepEqual(srv.requests(),[replacement],'only the changed art may be requested');
+    await c.setOffline(true);
+    const off=await c.newPage();await off.goto(srv.url+'#film/1/1');
+    await visibleArt(off);
+    assert.match(await off.locator('.film-picture img').getAttribute('src'),new RegExp(original.replaceAll('.','\\.')));
+    await c.setOffline(false);
+    await p.goto(srv.url+'#settings');
+    srv.use(changed);
+    await update(p);
+    await c.setOffline(true);
+    const after=await c.newPage();await after.goto(srv.url+'#film/1/1');
+    await visibleArt(after);
+    assert.equal(await after.locator('.film-picture img').getAttribute('src'),replacement);
+    console.log('PASS failed update retains old offline edition; successful retry replaces only the changed image');
+  }finally{await c.close();await srv.close();}
+}
+
+async function main(){
+  const tmp=await fs.mkdtemp(path.join(os.tmpdir(),'history-qa-'));
+  const launch={headless:true};
+  if(process.env.HISTORY_CHROMIUM)launch.executablePath=process.env.HISTORY_CHROMIUM;
+  const browser=await chromium.launch(launch);
+  try{
+    await readAndResume(browser);
+    for(const [label,sha] of sources)await upgradeSaved(browser,tmp,label,sha);
+    await failedArtworkUpgrade(browser,tmp);
+  }finally{await browser.close();await fs.rm(tmp,{recursive:true,force:true});}
+}
+
+main().catch(error=>{console.error(error);process.exitCode=1;});

@@ -9,7 +9,15 @@
   <link rel="apple-touch-icon" sizes="180x180" href="icons/history-icon-v1-180.png">
   <link rel="manifest" href="manifest.webmanifest">
   <meta name="apple-mobile-web-app-title" content="HIStory">
-  <link rel="stylesheet" href="styles.css?v=02ff6734b5b5">
+  <script>
+    // The cover is above the fold on home, but is not needed on direct links to other screens.
+    if(!location.hash||location.hash==='#home'||location.hash==='#'||new URLSearchParams(location.search).get('restart')==='1'){
+      const cover=document.createElement('link');
+      cover.rel='preload';cover.as='image';cover.setAttribute('fetchpriority','high');
+      cover.href='assets/cover-v1-737935930f.webp';document.head.append(cover);
+    }
+  </script>
+  <link rel="stylesheet" href="styles.css?v=e49e79b928a8">
 <meta name="robots" content="noindex,nofollow"><meta name="description" content="HIStory — иллюстрированная первая глава личной истории службы."><style>.film-picture img[alt="Первый раунд"]{object-position:40% 28%}</style></head>
 <body>
   <svg class="icon-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>
@@ -53,6 +61,6 @@
   <script src="story.js?v=782f37a6c3c4"></script>
   <script src="storage.js?v=7ae57cab11fa"></script>
   <script src="offline.js?v=afda2c7f7bfe"></script>
-  <script src="app.js?v=c5cea7862e59"></script>
+  <script src="app.js?v=548128776fa5"></script>
 </body>
 </html>

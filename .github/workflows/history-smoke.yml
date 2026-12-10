@@ -1,0 +1,51 @@
+name: HIStory smoke tests
+
+on:
+  pull_request:
+    paths:
+      - '**.js'
+      - '**.css'
+      - '**.html'
+      - 'offline-assets.json'
+      - 'manifest.webmanifest'
+      - 'assets/**'
+      - '.github/**'
+  push:
+    branches: [main]
+    paths:
+      - '**.js'
+      - '**.css'
+      - '**.html'
+      - 'offline-assets.json'
+      - 'manifest.webmanifest'
+      - 'assets/**'
+      - '.github/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: history-qa-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    defaults:
+      run:
+        working-directory: .github/qa
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: .github/qa/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium --only-shell
+      - run: node smoke.cjs

@@ -257,6 +257,7 @@ svg.icon{width:20px;height:20px;stroke-width:1.5}
 .film-mode #screen{padding-bottom:0}
 .film-exit,.film-menu{top:calc(12px + env(safe-area-inset-top))}
 .film-picture img.image-failed{opacity:0}
+.image-loading{position:absolute;inset:30% 16px auto;width:fit-content;max-width:calc(100% - 32px);margin:auto;padding:8px 13px;border:1px solid var(--line);border-radius:100px;background:#1b2926ed;color:#eadbbd;font-size:13px;text-align:center;pointer-events:none}
 .image-error{position:absolute;inset:20% 24px auto;text-align:center;padding:24px;background:#1b2926ed;border:1px solid var(--line);border-radius:16px;z-index:4;font-size:15px;line-height:1.5}
 .image-error .primary{margin:auto;max-width:260px}
 .note-conflicts{border:1px solid #80613d;padding:16px;margin:20px 0;color:#342d23}
