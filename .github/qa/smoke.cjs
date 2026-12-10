@@ -221,24 +221,34 @@ async function chapterTwoTeaser(browser){
         const input=dialog.getByRole('textbox');
         const submit=dialog.getByRole('button',{name:/Проверить/});
         const custom=dialog.getByRole('button',{name:'Своя сумма'});
+        const total=dialog.locator('#support-total');
+        assert.equal(await total.innerText(),'100 ⭐');
+        assert.equal(await submit.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(219, 195, 144)');
+        await dialog.getByText('Вопрос по оплате?').click();
+        assert(await dialog.getByText('/paysupport',{exact:true}).isVisible());
+        await dialog.getByText('Вопрос по оплате?').click();
         assert(!(await input.isVisible()));
         await dialog.locator('[data-stars="250"]').click();
         assert.match(await submit.innerText(),/250 ⭐/);
+        assert.equal(await total.innerText(),'250 ⭐');
         await custom.click();
         assert(await input.isVisible());
         assert(await input.evaluate(el=>document.activeElement===el));
         for(const [amount,allowed] of [['0',false],['1',true],['6',true],['7',true],['137',true],['99 000',true],['9223372036854775808',false],['1.5',false],['',false]]){
           await input.fill(amount);
           assert.equal(await submit.isEnabled(),allowed,amount);
+          if (amount==='6'||amount==='7') assert.equal(await total.innerText(),amount+' ⭐');
         }
         await dialog.locator('[data-stars="1000"]').click();
         assert(!(await input.isVisible()));
         await custom.click();
         await input.fill('99 000');
+        assert.match(await total.innerText(),/99\s000 ⭐/);
+        assert(await submit.evaluate(el=>{const r=el.getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight;}));
         const outgoing=[];
         page.on('request',req=>outgoing.push(req.url()));
         await submit.click();
-        assert.match(await dialog.getByRole('status').innerText(),/Выбрано 99\s000 ⭐.*звёзды не списаны/);
+        assert.match(await dialog.locator('#support-status').innerText(),/Выбрано 99\s000 ⭐.*звёзды не списаны/);
         assert.equal(outgoing.length,0);
         await page.keyboard.press('Escape');
         assert.equal(await dialog.isVisible(),false);
