@@ -23,11 +23,46 @@ KEY;
 if (openssl_verify($raw,$sig,$public,OPENSSL_ALGO_SHA256)!==1) done(404);
 $x=json_decode($raw,true);
 if (is_file($dest.'/credentials.json')) {
-    if (!is_array($x)||count($x)!==2||($x['probe']??null)!=='delivery'||
+    if (!is_array($x)||count($x)!==2||!in_array($x['probe']??null,['delivery','bind_support'],true)||
         !is_int($x['issued_at']??null)||abs(time()-$x['issued_at'])>120) done(404);
     $active=json_decode((string)@file_get_contents($dest.'/credentials.json'),true);
     if(!is_array($active)||!preg_match('/\A[0-9]+:[A-Za-z0-9_-]+\z/',$active['token']??''))done(503);
-    $ch=curl_init('https://api.telegram.org/bot'.$active['token'].'/getMe');
+    if ($x['probe']==='bind_support') {
+        if (is_int($active['support_admin_id']??null) && !isset($active['contact'])) done(204);
+        $legacy=$active['contact']??'';
+        if (!is_string($legacy)||!preg_match('#\Ahttps://t\.me/([A-Za-z0-9_]{5,32})\z#',$legacy,$expected)) done(409);
+        $db=new PDO('sqlite:'.$dest.'/donations.sqlite3',null,null,[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);
+        $ids=$db->query('SELECT uid FROM donations GROUP BY uid ORDER BY MIN(created) LIMIT 5')->fetchAll(PDO::FETCH_COLUMN);
+        foreach ($ids as $candidate) {
+            $id=(int)$candidate;
+            if($id<1)continue;
+            $verify=curl_init('https://api.telegram.org/bot'.$active['token'].'/getChat');
+            curl_setopt_array($verify,[CURLOPT_IPRESOLVE=>CURL_IPRESOLVE_V4,CURLOPT_RETURNTRANSFER=>true,CURLOPT_POST=>true,
+                CURLOPT_POSTFIELDS=>json_encode(['chat_id'=>$id]),CURLOPT_HTTPHEADER=>['Content-Type: application/json'],
+                CURLOPT_FOLLOWLOCATION=>false,CURLOPT_TIMEOUT_MS=>3500]);
+            $answer=curl_exec($verify);
+            curl_close($verify);
+            $profile=is_string($answer)?json_decode($answer,true):null;
+            $chat=$profile['result']??[];
+            if (($profile['ok']??false)!==true || ($chat['type']??'')!=='private'||($chat['id']??null)!==$id||
+                strcasecmp((string)($chat['username']??''),$expected[1])!==0) continue;
+            $active['support_admin_id']=$id;
+            unset($active['contact']);
+            umask(0077);
+            $tmp=$dest.'/credentials.migrate';
+            $h=@fopen($tmp,'xb');
+            if(!$h)done(409);
+            $serialized=json_encode($active,JSON_THROW_ON_ERROR);
+            $n=fwrite($h,$serialized);
+            fclose($h);
+            if($n!==strlen($serialized)||!@chmod($tmp,0600)||!@rename($tmp,$dest.'/credentials.json')){
+                @unlink($tmp);done(503);
+            }
+            done(204);
+        }
+        done(409);
+    }
+        $ch=curl_init('https://api.telegram.org/bot'.$active['token'].'/getMe');
     curl_setopt_array($ch,[CURLOPT_IPRESOLVE=>CURL_IPRESOLVE_V4,CURLOPT_RETURNTRANSFER=>true,CURLOPT_FOLLOWLOCATION=>false,CURLOPT_TIMEOUT_MS=>6000]);
     $out=curl_exec($ch);
     $errno=curl_errno($ch);
