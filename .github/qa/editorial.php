@@ -47,3 +47,32 @@ ed_need(count($sent)===$n+1&&!str_contains($sent[array_key_last($sent)]['text'],
 $update(19,101,'/answers');
 ed_need(count($sent)===$n+7&&$sent[array_key_last($sent)]['chat_id']===101&&$sent[array_key_last($sent)]['protect_content'],'private owner export');
 echo "PASS editorial access, one-time invite, five answers, replay, and private export\n";
+
+$update(20,604,"/setquestions\nNot allowed");
+$update(21,101,"/setquestions\nNo group access",'group');
+ed_need(count(editorial_bank($db))===5,'outsider or group cannot edit questions');
+$update(22,101,"/setquestions\nУточнение сцены\nВторое уточнение");
+ed_need(count(editorial_bank($db))===7,'append after author joined');
+$update(22,101,"/setquestions\nУточнение сцены\nВторое уточнение");
+ed_need(count(editorial_bank($db))===7,'replayed question list does not duplicate');
+$update(23,303,'/question');
+ed_need(str_contains($sent[array_key_last($sent)]['text'],"Вопрос 6 из 7:\nУточнение сцены"),'existing author resumes at next question');
+$update(24,101,'/preview');
+ed_need($sent[array_key_last($sent)]['protect_content']&&str_contains($sent[array_key_last($sent)]['text'],'Вопрос 1 из 7'),'owner gets private preview');
+$update(25,101,'/answers');
+ed_need(str_contains($sent[count($sent)-5]['text'],'Первая сцена'),'prior answer retained after append');
+
+$db=editorial_db(':memory:');
+$update=function($id,$uid,$text)use($db,$cfg,$api){
+    editorial_handle($db,$cfg,['update_id'=>$id,'message'=>['from'=>['id'=>$uid],'chat'=>['id'=>$uid,'type'=>'private'],'text'=>$text]],$api);
+};
+$update(1,101,'/start owner_'.$key);
+$update(2,101,"/setquestions\nПервый новый вопрос?\nВторой новый вопрос?");
+ed_need(editorial_bank($db)===['Первый новый вопрос?','Второй новый вопрос?'],'replace generic prompts before author joins');
+$update(3,101,'/preview');
+ed_need(str_contains($sent[array_key_last($sent)]['text'],"Вопрос 1 из 2:\nПервый новый вопрос?"),'preview exact author card');
+$update(4,101,'/invite');
+preg_match('/start=author_([A-Za-z0-9_-]{32})/',$sent[array_key_last($sent)]['text'],$m);
+$update(5,303,'/start author_'.$m[1]);
+ed_need(str_contains($sent[array_key_last($sent)]['text'],"Вопрос 1 из 2:\nПервый новый вопрос?"),'author gets private custom prompt');
+echo "PASS private editing, previews, append and replace behavior\n";
