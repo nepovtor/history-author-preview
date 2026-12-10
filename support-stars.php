@@ -14,15 +14,18 @@ $key = $config['secret'] ?? null;
 $sent = $_SERVER['HTTP_X_TELEGRAM_BOT_API_SECRET_TOKEN'] ?? '';
 if (!is_string($key) || !preg_match('/\A[A-Za-z0-9_-]{43,128}\z/', $key)) end_request(503);
 if (!is_string($sent) || strlen($sent) > 128 || !hash_equals($key, $sent)) end_request(403);
-unset($config, $key, $sent);
-$input = file_get_contents('php://input', false, null, 0, 131073);
-if (!is_string($input) || strlen($input) < 2 || strlen($input) > 131072) end_request(400);
-if (!function_exists('proc_open')) end_request(503);
-$process = @proc_open(['/usr/bin/python3', $private . '/cloudways_worker.py'],
-    [0=>['pipe','r'],1=>['file','/dev/null','a'],2=>['file','/dev/null','a']], $pipes, $private);
-if (!is_resource($process)) end_request(503);
-$length = fwrite($pipes[0], $input);
-fclose($pipes[0]);
-$code = proc_close($process);
-if ($length !== strlen($input)) end_request(503);
-end_request(match ($code) {0=>200,2=>400,default=>503});
+unset($key,$sent);
+$input=file_get_contents('php://input',false,null,0,131073);
+if (!is_string($input)||strlen($input)<2||strlen($input)>131072) end_request(400);
+$update=json_decode($input,true);
+if (!is_array($update)) end_request(400);
+if (!preg_match('/\A[0-9]+:[A-Za-z0-9_-]+\z/',$config['token']??'') ||
+    ($config['bot']??'')!=='history_three_years_bot' ||
+    !preg_match('#\Ahttps://t\.me/[A-Za-z0-9_]{5,32}\z#',$config['contact']??'')) end_request(503);
+umask(0077);
+require __DIR__.'/support-stars-core.php';
+try {
+    $db=stars_db($private.'/donations.sqlite3');
+    stars_handle($update,$db,$config,fn($method,$params)=>stars_api($config['token'],$method,$params));
+} catch (Throwable) { error_log('HIStory support: webhook update failed'); end_request(503); }
+end_request(200);

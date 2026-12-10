@@ -1,0 +1,110 @@
+<?php
+declare(strict_types=1);
+// Only webhook entry point calls this file, with an authenticated update.
+function stars_db(string $file): PDO {
+    $db = new PDO('sqlite:'.$file, null, null, [PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);
+    $db->exec('PRAGMA busy_timeout=1000');
+    $db->exec('CREATE TABLE IF NOT EXISTS donations(id TEXT PRIMARY KEY, uid INTEGER NOT NULL,
+        amount INTEGER NOT NULL, created INTEGER NOT NULL, checkout TEXT UNIQUE,
+        charge TEXT UNIQUE, paid INTEGER, update_id INTEGER UNIQUE NOT NULL)');
+    return $db;
+}
+function stars_query(PDO $db, string $sql, array $params = []): PDOStatement {
+    $s = $db->prepare($sql);
+    $s->execute($params);
+    return $s;
+}
+function stars_atomic(PDO $db, callable $fn): mixed {
+    $db->exec('BEGIN IMMEDIATE');
+    try { $out=$fn(); $db->exec('COMMIT'); return $out; }
+    catch (Throwable $e) { $db->exec('ROLLBACK'); throw $e; }
+}
+function stars_api(string $token, string $method, array $params): void {
+    $curl = curl_init('https://api.telegram.org/bot'.$token.'/'.$method);
+    curl_setopt_array($curl, [CURLOPT_POST=>true, CURLOPT_RETURNTRANSFER=>true,
+        CURLOPT_POSTFIELDS=>json_encode($params,JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
+        CURLOPT_HTTPHEADER=>['Content-Type: application/json'], CURLOPT_FOLLOWLOCATION=>false,
+        CURLOPT_CONNECTTIMEOUT_MS=>1400,CURLOPT_TIMEOUT_MS=>4000]);
+    $body = curl_exec($curl);
+    curl_close($curl);
+    $response = is_string($body)?json_decode($body,true):null;
+    if (($response['ok']??false)!==true) throw new RuntimeException('Telegram method failed');
+}
+function stars_payment_matches(array $payment): bool {
+    $n=$payment['total_amount']??null;
+    return ($payment['currency']??null)==='XTR' && is_int($n) && $n>=100 && $n<=10000 &&
+        is_string($payment['invoice_payload']??null) &&
+        preg_match('/\Asupport:[a-f0-9]{48}\z/',$payment['invoice_payload'])===1;
+}
+function stars_handle(array $update, PDO $db, array $config, callable $api): void {
+    $q=$update['pre_checkout_query']??null;
+    if (is_array($q)) {
+        $qid=$q['id']??null;
+        $uid=$q['from']['id']??null;
+        if(!is_string($qid)||$qid===''||!is_int($uid)) return;
+        $ok=false;
+        if (stars_payment_matches($q)) {
+            $ok=stars_atomic($db,function()use($db,$q,$uid,$qid){
+                $row=stars_query($db,'SELECT created,checkout,charge FROM donations WHERE id=? AND uid=? AND amount=?',
+                    [$q['invoice_payload'],$uid,$q['total_amount']])->fetch(PDO::FETCH_ASSOC);
+                if(!$row||$row['charge']!==null) return false;
+                if($row['checkout']!==null) return hash_equals($row['checkout'],$qid);
+                if(time()-(int)$row['created']>86400) return false;
+                stars_query($db,'UPDATE donations SET checkout=? WHERE id=?',[$qid,$q['invoice_payload']]);
+                return true;
+            });
+        }
+        $reply=['pre_checkout_query_id'=>$qid,'ok'=>$ok];
+        if(!$ok) $reply['error_message']='Этот счёт недоступен. Создайте новый через кнопку поддержки.';
+        $api('answerPreCheckoutQuery',$reply);
+        return;
+    }
+    $m=$update['message']??[];
+    $uid=$m['from']['id']??null;
+    if(!is_int($uid)||$uid<1||($m['chat']['type']??'')!=='private'||($m['chat']['id']??null)!==$uid||
+        ($m['from']['is_bot']??false)) return;
+    $p=$m['successful_payment']??null;
+    if(is_array($p)){
+        $charge=$p['telegram_payment_charge_id']??null;
+        if(!stars_payment_matches($p)||!is_string($charge)||strlen($charge)<1||strlen($charge)>256) return;
+        $paid=stars_atomic($db,function()use($db,$p,$uid,$charge){
+            $row=stars_query($db,'SELECT charge FROM donations WHERE id=? AND uid=? AND amount=? AND checkout IS NOT NULL',
+                [$p['invoice_payload'],$uid,$p['total_amount']])->fetch(PDO::FETCH_ASSOC);
+            if(!$row||$row['charge']!==null||stars_query($db,'SELECT 1 FROM donations WHERE charge=?',[$charge])->fetchColumn())return false;
+            stars_query($db,'UPDATE donations SET charge=?,paid=? WHERE id=?',[$charge,time(),$p['invoice_payload']]);
+            return true;
+        });
+        if($paid){
+            try{$api('sendMessage',['chat_id'=>$uid,'text'=>'Спасибо за поддержку HIStory! Звёзды получены.']);}
+            catch(Throwable){error_log('HIStory support: receipt message not delivered');}
+        }
+        return;
+    }
+    $txt=$m['text']??'';
+    if(!is_string($txt))return;
+    if(preg_match('/\A\/paysupport(?:@history_three_years_bot)?\z/i',$txt)){
+        $api('sendMessage',['chat_id'=>$uid,'text'=>'Помощь с поддержкой HIStory: '.$config['contact']."\nНе присылай пароли, коды или данные карты.",
+            'link_preview_options'=>['is_disabled'=>true]]);
+        return;
+    }
+    if(!($config['accept_new']??false)||!preg_match('/\A\/start(?:@history_three_years_bot)? support_([0-9]{1,5})\z/i',$txt,$match))return;
+    $amount=(int)$match[1];
+    if($amount<100||$amount>10000){
+        $api('sendMessage',['chat_id'=>$uid,'text'=>'Выбери от 100 до 10 000 ⭐ в анонсе HIStory.']);
+        return;
+    }
+    if(!is_int($update['update_id']??null))return;
+    $id=stars_atomic($db,function()use($db,$uid,$amount,$update){
+        $now=time();
+        stars_query($db,'DELETE FROM donations WHERE checkout IS NULL AND charge IS NULL AND created < ?',[$now-86400]);
+        if(stars_query($db,'SELECT 1 FROM donations WHERE update_id=?',[$update['update_id']])->fetchColumn())return null;
+        if((int)stars_query($db,'SELECT COUNT(*) FROM donations WHERE uid=? AND created > ?',[$uid,$now-60])->fetchColumn()>=5)return null;
+        $id='support:'.bin2hex(random_bytes(24));
+        stars_query($db,'INSERT INTO donations (id,uid,amount,created,update_id) VALUES(?,?,?,?,?)',[$id,$uid,$amount,$now,$update['update_id']]);
+        return $id;
+    });
+    if(!$id)return;
+    $api('sendInvoice',['chat_id'=>$uid,'title'=>'Поддержка HIStory',
+        'description'=>'Добровольная поддержка проекта. Доступ к главам не меняется.','payload'=>$id,'currency'=>'XTR',
+        'provider_token'=>'','prices'=>[['label'=>'Поддержка HIStory','amount'=>$amount]],'start_parameter'=>'support_'.$amount]);
+}

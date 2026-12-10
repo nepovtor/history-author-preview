@@ -46,7 +46,11 @@ jobs:
           node-version: '24'
           cache: npm
           cache-dependency-path: .github/qa/package-lock.json
-      - run: find ../.. -maxdepth 3 -name "support-stars*.php" -exec php -l {} \;
+      - run: |
+          php -l ../../support-stars.php
+          if test -f ../../support-stars-setup.php; then php -l ../../support-stars-setup.php; fi
+          php -l ../../support-stars-core.php
+          php stars.php
       - run: npm ci --no-audit --no-fund
       - run: npx playwright install --with-deps chromium --only-shell
       - run: node smoke.cjs
