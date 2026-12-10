@@ -9,6 +9,7 @@ function stars_db(string $file): PDO {
         charge TEXT UNIQUE, paid INTEGER, update_id INTEGER UNIQUE NOT NULL)');
     $db->exec('CREATE TABLE IF NOT EXISTS support_tickets(id TEXT PRIMARY KEY, uid INTEGER NOT NULL,
         created INTEGER NOT NULL, update_id INTEGER UNIQUE NOT NULL)');
+    $db->exec('CREATE TABLE IF NOT EXISTS donation_input(uid INTEGER PRIMARY KEY, expires INTEGER NOT NULL)');
     return $db;
 }
 function stars_query(PDO $db, string $sql, array $params = []): PDOStatement {
@@ -59,6 +60,22 @@ function stars_payment_matches(array $payment): bool {
         is_string($payment['invoice_payload']??null) &&
         preg_match('/\Asupport:[a-f0-9]{48}\z/',$payment['invoice_payload'])===1;
 }
+function stars_chat_keyboard(bool $donations): array {
+    $rows=$donations
+        ? [[['text'=>'100 ⭐'],['text'=>'250 ⭐']],[['text'=>'500 ⭐'],['text'=>'1 000 ⭐']],
+           [['text'=>'Своя сумма']],[['text'=>'Назад'],['text'=>'Помощь с оплатой']]]
+        : [[['text'=>'Открыть HIStory','web_app'=>['url'=>'https://historyflota.dpdns.org/']]],
+           [['text'=>'Поддержать проект'],['text'=>'Помощь с оплатой']]];
+    return ['keyboard'=>$rows,'resize_keyboard'=>true,'is_persistent'=>true,
+        'input_field_placeholder'=>$donations?'Выбери сумму или напиши /donate 7':'Выбери действие'];
+}
+function stars_chat_amount(string $input): ?int {
+    $input=trim($input);
+    if(preg_match('/\A[0-9]{1,3}(?:[ \x{00a0}\x{202f}][0-9]{3})+\z/u',$input)){
+        $input=preg_replace('/[ \x{00a0}\x{202f}]/u','',$input);
+    }
+    return stars_parse_amount($input);
+}
 function stars_handle(array $update, PDO $db, array $config, callable $api): void {
     $q=$update['pre_checkout_query']??null;
     if (is_array($q)) {
@@ -105,7 +122,9 @@ function stars_handle(array $update, PDO $db, array $config, callable $api): voi
     }
     $txt=$m['text']??'';
     if(!is_string($txt))return;
-    if (preg_match('/\A\/paysupport(?:@history_three_years_bot)?\z/i',$txt)) {
+    $txt=trim($txt);
+    if ($txt==='Помощь с оплатой'||preg_match('/\A\/paysupport(?:@history_three_years_bot)?\z/i',$txt)) {
+        stars_query($db,'DELETE FROM donation_input WHERE uid=?',[$uid]);
         $api('sendMessage',['chat_id'=>$uid,'text'=>"Помощь с оплатой HIStory: напиши /support и свой вопрос одним сообщением.
 ".
             "Пример: /support Звёзды списались, а подтверждения нет.
@@ -148,13 +167,48 @@ function stars_handle(array $update, PDO $db, array $config, callable $api): voi
         }
         return;
     }
-    if(!($config['accept_new']??false)||!preg_match('/\A\/start(?:@history_three_years_bot)? support_([^\s]{1,48})\z/i',$txt,$match))return;
-    $amount=stars_parse_amount($match[1]);
+    if($txt==='Назад'||preg_match('/\A\/(?:start|open|help|menu)(?:@history_three_years_bot)?\z/i',$txt)){
+        stars_query($db,'DELETE FROM donation_input WHERE uid=?',[$uid]);
+        $api('sendMessage',['chat_id'=>$uid,'text'=>"Это HIStory. Открой читалку или поддержи проект прямо здесь.\n".
+            "Команды: /open — читать, /donate — поддержать, /paysupport — помощь с оплатой.",
+            'reply_markup'=>stars_chat_keyboard(false)]);
+        return;
+    }
+    $donateMenu=$txt==='Поддержать проект'||preg_match('/\A\/donate(?:@history_three_years_bot)?\z/i',$txt);
+    $askCustom=$txt==='Своя сумма';
+    if($donateMenu||$askCustom){
+        if(!($config['accept_new']??false)){
+            $api('sendMessage',['chat_id'=>$uid,'text'=>'Поддержка сейчас недоступна. Чтение работает как обычно.']);
+            return;
+        }
+        stars_query($db,'DELETE FROM donation_input WHERE expires<=?',[time()]);
+        if($askCustom){
+            stars_query($db,'INSERT INTO donation_input(uid,expires) VALUES(?,?) ON CONFLICT(uid) DO UPDATE SET expires=excluded.expires',
+                [$uid,time()+900]);
+            $prompt='Напиши, сколько звёзд хочешь отправить. Например, 7 или 99 000. Списание только после отдельного подтверждения в Telegram.';
+        }else{
+            stars_query($db,'DELETE FROM donation_input WHERE uid=?',[$uid]);
+            $prompt="Выбери готовую сумму или нажми «Своя сумма». Можно сразу написать /donate 7.\n".
+                'Это добровольная поддержка, а не покупка главы.';
+        }
+        $api('sendMessage',['chat_id'=>$uid,'text'=>$prompt,'reply_markup'=>stars_chat_keyboard(true)]);
+        return;
+    }
+    if(!($config['accept_new']??false))return;
+    $presets=['100 ⭐'=>'100','250 ⭐'=>'250','500 ⭐'=>'500','1 000 ⭐'=>'1000'];
+    $input=$presets[$txt]??null;
+    if($input===null&&preg_match('/\A\/start(?:@history_three_years_bot)? support_([^\s]{1,48})\z/i',$txt,$match))$input=$match[1];
+    if($input===null&&preg_match('/\A\/donate(?:@history_three_years_bot)?\s+([^\r\n]{1,64})\z/iu',$txt,$match))$input=$match[1];
+    if($input===null&&!str_starts_with($txt,'/')&&
+        stars_query($db,'SELECT 1 FROM donation_input WHERE uid=? AND expires>?',[$uid,time()])->fetchColumn())$input=$txt;
+    if($input===null)return;
+    $amount=stars_chat_amount($input);
     if($amount===null){
-        $api('sendMessage',['chat_id'=>$uid,'text'=>'Введи целое число от 1 ⭐ в анонсе HIStory.']);
+        $api('sendMessage',['chat_id'=>$uid,'text'=>'Введи целое число от 1 ⭐. Например, 7. Звёзды пока не списаны.']);
         return;
     }
     if(!is_int($update['update_id']??null))return;
+    stars_query($db,'DELETE FROM donation_input WHERE uid=?',[$uid]);
     $id=stars_atomic($db,function()use($db,$uid,$amount,$update){
         $now=time();
         stars_query($db,'DELETE FROM donations WHERE checkout IS NULL AND charge IS NULL AND created < ?',[$now-86400]);
@@ -170,6 +224,6 @@ function stars_handle(array $update, PDO $db, array $config, callable $api): voi
             'description'=>'Добровольная поддержка проекта. Доступ к главам не меняется.','payload'=>$id,'currency'=>'XTR',
             'provider_token'=>'','prices'=>[['label'=>'Поддержка HIStory','amount'=>$amount]],'start_parameter'=>'support_'.$amount]);
     } catch (StarsInvoiceAmountRejected) {
-        $api('sendMessage',['chat_id'=>$uid,'text'=>'Telegram не принял эту сумму для одного счёта. Выбери другую сумму в HIStory. Звёзды не списаны.']);
+        $api('sendMessage',['chat_id'=>$uid,'text'=>'Telegram не принял эту сумму для одного счёта. Выбери другую сумму через /donate. Звёзды не списаны.']);
     }
 }
