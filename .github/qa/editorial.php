@@ -1,0 +1,49 @@
+<?php
+declare(strict_types=1);
+require __DIR__.'/../../editorial-core.php';
+function ed_need(bool $condition,string $message):void {if(!$condition)throw new RuntimeException($message);}
+$db=editorial_db(':memory:');
+$key=str_repeat('a',32);
+$cfg=['owner_digest'=>hash('sha256',$key)];
+$sent=[];
+$api=function($method,$data)use(&$sent){
+    ed_need($method==='sendMessage','no unrelated Telegram method');
+    $sent[]=$data;
+};
+$update=function($id,$uid,$text,$chat='private')use($db,$cfg,$api){
+    editorial_handle($db,$cfg,['update_id'=>$id,'message'=>['from'=>['id'=>$uid],'chat'=>['id'=>$uid,'type'=>$chat],'text'=>$text]],$api);
+};
+$update(1,604,'/answers');
+$update(2,604,'Ответ без приглашения');
+$update(3,604,'/start owner_'.str_repeat('b',32));
+ed_need(count($sent)===1&&str_contains($sent[0]['text'],'недействительна'),'reject outsiders and wrong owner key');
+$update(4,101,'/start owner_'.$key,'group');
+ed_need($db->query('SELECT COUNT(*) FROM editorial_roles')->fetchColumn()===0,'ignore groups');
+$update(5,101,'/start owner_'.$key);
+$update(6,604,'/start owner_'.$key);
+ed_need((int)$db->query("SELECT uid FROM editorial_roles WHERE role='owner'")->fetchColumn()===101,'bind owner once');
+$update(7,101,'/questions');
+ed_need(str_contains($sent[array_key_last($sent)]['text'],'1. Какой сценой'),'owner can inspect questions');
+$update(8,101,'/invite');
+preg_match('/start=author_([A-Za-z0-9_-]{32})/',$sent[array_key_last($sent)]['text'],$m);
+ed_need(isset($m[1]),'issue one-time invite');
+$update(9,303,'/start author_'.$m[1]);
+$update(10,604,'/start author_'.$m[1]);
+ed_need((int)$db->query("SELECT uid FROM editorial_roles WHERE role='author'")->fetchColumn()===303,'bind invited author only');
+$update(11,604,'Посторонний текст');
+$update(12,303,'Первая сцена');
+$update(12,303,'Первый ответ повторно');
+$update(13,303,'Второе событие');
+$update(14,303,'Третья деталь');
+$update(15,303,'Четвёртая пометка');
+$update(16,303,'Последний кадр');
+ed_need($db->query('SELECT COUNT(*) FROM editorial_answers')->fetchColumn()===5,'save five exact replies');
+ed_need($db->query('SELECT body FROM editorial_answers WHERE step=1')->fetchColumn()==='Первая сцена','no overwrite or duplicate');
+ed_need($sent[array_key_last($sent)]['chat_id']===101&&str_contains($sent[array_key_last($sent)]['text'],'все вопросы'),'private notification');
+$n=count($sent);
+$update(17,604,'/answers');
+$update(18,303,'/answers');
+ed_need(count($sent)===$n+1&&!str_contains($sent[array_key_last($sent)]['text'],'Первая сцена'),'no full export outside owner chat');
+$update(19,101,'/answers');
+ed_need(count($sent)===$n+7&&$sent[array_key_last($sent)]['chat_id']===101&&$sent[array_key_last($sent)]['protect_content'],'private owner export');
+echo "PASS editorial access, one-time invite, five answers, replay, and private export\n";
