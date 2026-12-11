@@ -1,5 +1,5 @@
 'use strict';
-const VERSION="17a177a5dfc0";
+const VERSION="0620d36ac140";
 const SHELL='history-shell-'+VERSION,CHAPTER='history-chapter-48793586d514';
 const CORE=["index.html","chapter-2.html","manifest.webmanifest","offline-assets.json","styles.css?v=b29c835fcd43","story.js?v=782f37a6c3c4","app.js?v=c162e8c9b20d","storage.js?v=7ae57cab11fa","offline.js?v=afda2c7f7bfe","icons/history-icon-v1-192.png","icons/history-icon-v1-512.png","icons/history-icon-v1-180.png","icons/history-icon-v1-32.png"];
 const UI_ART=["ui/cover-compact-a8e4d2c0c0.webp","ui/episode-1-thumb-19b8a5c26e.webp","ui/episode-2-thumb-9bfd8bc82c.webp","ui/episode-3-thumb-772b3ac758.webp","ui/episode-4-thumb-67d5eb5684.webp"];
@@ -48,7 +48,9 @@ async function stageChapterUpdate(){
 }
 self.addEventListener('install',event=>event.waitUntil((async()=>{
   const shell=await caches.open(SHELL);
-  await shell.addAll(CORE.map(path=>new Request(scoped(path),{cache:UI_ART.includes(path)?'default':'reload'})));
+  // UI artwork URLs include content hashes. Reuse an image just fetched by
+  // the page, even on hosts that mark otherwise cacheable images max-age=0.
+  await shell.addAll(CORE.map(path=>new Request(scoped(path),{cache:UI_ART.includes(path)?'force-cache':'reload'})));
   const manifest=await shell.match(scoped('offline-assets.json'));
   const {cache,assets}=await manifest.json();
   if(cache!==CHAPTER||!Array.isArray(assets)||![...CORE,...CHAPTER_ASSETS].every(path=>assets.includes(path)))throw Error('incomplete application release');
