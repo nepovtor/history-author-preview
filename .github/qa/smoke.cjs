@@ -94,6 +94,35 @@ async function telegramLaunchRoutes(browser){
   }finally{await c.close();await srv.close();}
 }
 
+async function responsiveHomeCover(browser){
+  const srv=await server(repo);
+  const mobile=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:2});
+  const desktop=await browser.newContext({viewport:{width:1440,height:900}});
+  const compact=newest.assets.find(url=>url.startsWith('ui/cover-compact-'));
+  const original=newest.assets.find(url=>url.startsWith('assets/cover-v1-'));
+  const coverInfo=page=>page.locator('.home-art img').evaluate(async img=>{
+    await img.decode();
+    return {src:new URL(img.currentSrc).pathname,loaded:performance.getEntriesByType('resource')
+      .map(entry=>new URL(entry.name).pathname).filter(url=>url.includes('/cover-')||url.includes('/cover-v1-'))};
+  });
+  try {
+    assert(compact&&original,'both cover files are registered');
+    const p=await mobile.newPage();await p.goto(srv.url+'#home');
+    const phone=await coverInfo(p);
+    assert.equal(phone.src,'/'+compact);
+    await p.locator('.continue-card img').evaluate(async img=>{await img.decode();});
+    assert.match(await p.locator('.continue-card img').getAttribute('src'),/^ui\/episode-1-thumb-[a-f0-9]{10}\.webp$/);
+    assert.equal(await p.evaluate(()=>performance.getEntriesByType('resource').some(e=>new URL(e.name).pathname.startsWith('/assets/scene-'))),false,'the card must not download original episode art');
+    assert.deepEqual(phone.loaded,['/'+compact],'first screen fetches only the mobile cover');
+    await ready(p);await mobile.setOffline(true);
+    const offline=await mobile.newPage();await offline.goto(srv.url+'#home');
+    assert.equal((await coverInfo(offline)).src,'/'+compact);
+    const d=await desktop.newPage();await d.goto(srv.url+'#home');
+    assert.equal((await coverInfo(d)).src,'/'+original);
+    console.log('PASS mobile first screen uses one compact cover, also offline; desktop keeps original');
+  } finally {await mobile.close();await desktop.close();await srv.close();}
+}
+
 async function readAndResume(browser){
   const srv=await server(repo);
   const c=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,reducedMotion:'reduce'});
@@ -178,7 +207,7 @@ async function upgradeSaved(browser,tmp,label,sha){
 
 async function failedArtworkUpgrade(browser,tmp){
   const changed=await fs.mkdtemp(path.join(tmp,'changed-'));
-  for(const name of ['app.js','glass.js','index.html','chapter-2.html','manifest.webmanifest','offline-assets.json','offline.js','storage.js','story.js','styles.css','sw.js','vendor','icons','assets']){
+  for(const name of ['app.js','glass.js','index.html','chapter-2.html','manifest.webmanifest','offline-assets.json','offline.js','storage.js','story.js','styles.css','sw.js','vendor','icons','assets','ui']){
     await fs.cp(path.join(repo,name),path.join(changed,name),{recursive:true});
   }
   const original=newest.assets.find(x=>x.startsWith('assets/scene-01-'));
@@ -308,6 +337,7 @@ async function main(){
   const browser=await chromium.launch(launch);
   try{
     await telegramLaunchRoutes(browser);
+    await responsiveHomeCover(browser);
     await chapterTwoTeaser(browser);
     await readAndResume(browser);
     for(const [label,sha] of sources)await upgradeSaved(browser,tmp,label,sha);

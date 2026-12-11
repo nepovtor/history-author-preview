@@ -1,7 +1,9 @@
 'use strict';
-const VERSION="1e0278b4f009";
+const VERSION="17a177a5dfc0";
 const SHELL='history-shell-'+VERSION,CHAPTER='history-chapter-48793586d514';
-const CORE=["index.html","chapter-2.html","manifest.webmanifest","offline-assets.json","styles.css?v=b29c835fcd43","story.js?v=782f37a6c3c4","app.js?v=7f559fc4b2e8","storage.js?v=7ae57cab11fa","offline.js?v=afda2c7f7bfe","icons/history-icon-v1-192.png","icons/history-icon-v1-512.png","icons/history-icon-v1-180.png","icons/history-icon-v1-32.png"];
+const CORE=["index.html","chapter-2.html","manifest.webmanifest","offline-assets.json","styles.css?v=b29c835fcd43","story.js?v=782f37a6c3c4","app.js?v=c162e8c9b20d","storage.js?v=7ae57cab11fa","offline.js?v=afda2c7f7bfe","icons/history-icon-v1-192.png","icons/history-icon-v1-512.png","icons/history-icon-v1-180.png","icons/history-icon-v1-32.png"];
+const UI_ART=["ui/cover-compact-a8e4d2c0c0.webp","ui/episode-1-thumb-19b8a5c26e.webp","ui/episode-2-thumb-9bfd8bc82c.webp","ui/episode-3-thumb-772b3ac758.webp","ui/episode-4-thumb-67d5eb5684.webp"];
+CORE.push(...UI_ART);
 const CHAPTER_ASSETS=["assets/scene-01-eede2942e0.webp","assets/scene-02-4239395245.webp","assets/scene-03-5733dda75a.webp","assets/scene-04-416dfa76c7.webp","assets/scene-05-b0b81c550a.webp","assets/scene-06-109b9a2766.webp","assets/scene-07-849ed176e6.webp","assets/scene-08-5c9cd25779.webp","assets/scene-09-58c9550c00.webp","assets/scene-10-bf313e9893.webp","assets/scene-11-b7597059dd.webp","assets/scene-12-57b6f1d3e2.webp","assets/scene-13-a61ff26f38.webp","assets/scene-14-7f1db92953.webp","assets/scene-15-03067b2ee9.webp","assets/scene-16-bcd9f55a3c.webp","assets/scene-17-c6bbbb8308.webp","assets/scene-18-76d254a50b.webp","assets/scene-19-2287efdbfc.webp","assets/scene-20-51902d5e55.webp","assets/scene-21-12c2c1b3a5.webp","assets/scene-22-91c9ce47ea.webp","assets/scene-23-8054d8d1c5.webp","assets/scene-24-c15928424d.webp","assets/scene-25-47e1417a54.webp","assets/scene-26-908ddd9c1e.webp","assets/scene-27-655b3cff98.webp","assets/scene-28-bce83da698.webp","assets/scene-29-1714d3dbc8.webp","assets/scene-30-e708d29654.webp","assets/three-years-v1-f935f026a7.webp","assets/portrait-4fc27f88b9.webp","assets/naval-81dcb9891a.webp","assets/submarine-d60793c680.webp","assets/cover-v1-737935930f.webp","assets/map-v1-4d37c1c241.webp","assets/uniform-e956d925dc.webp"];
 const chapterPrefix='history-chapter-';
 const scoped=path=>new URL(path,self.registration.scope).href;
@@ -46,7 +48,7 @@ async function stageChapterUpdate(){
 }
 self.addEventListener('install',event=>event.waitUntil((async()=>{
   const shell=await caches.open(SHELL);
-  await shell.addAll(CORE.map(path=>new Request(scoped(path),{cache:'reload'})));
+  await shell.addAll(CORE.map(path=>new Request(scoped(path),{cache:UI_ART.includes(path)?'default':'reload'})));
   const manifest=await shell.match(scoped('offline-assets.json'));
   const {cache,assets}=await manifest.json();
   if(cache!==CHAPTER||!Array.isArray(assets)||![...CORE,...CHAPTER_ASSETS].every(path=>assets.includes(path)))throw Error('incomplete application release');

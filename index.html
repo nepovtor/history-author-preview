@@ -14,7 +14,8 @@
     if(!location.hash||location.hash==='#home'||location.hash==='#'||new URLSearchParams(location.search).get('restart')==='1'){
       const cover=document.createElement('link');
       cover.rel='preload';cover.as='image';cover.setAttribute('fetchpriority','high');
-      cover.href='assets/cover-v1-737935930f.webp';document.head.append(cover);
+      cover.href=matchMedia('(max-width: 899px)').matches?'ui/cover-compact-a8e4d2c0c0.webp':'assets/cover-v1-737935930f.webp';
+      document.head.append(cover);
     }
   </script>
   <link rel="stylesheet" href="styles.css?v=b29c835fcd43">
@@ -59,6 +60,6 @@
   <script src="story.js?v=782f37a6c3c4"></script>
   <script src="storage.js?v=7ae57cab11fa"></script>
   <script src="offline.js?v=afda2c7f7bfe"></script>
-  <script src="app.js?v=7f559fc4b2e8"></script>
+  <script src="app.js?v=c162e8c9b20d"></script>
 </body>
 </html>
