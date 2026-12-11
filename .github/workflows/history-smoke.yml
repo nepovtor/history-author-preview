@@ -10,6 +10,7 @@ on:
       - 'offline-assets.json'
       - 'manifest.webmanifest'
       - 'assets/**'
+      - 'ui/**'
       - '.github/**'
   push:
     branches: [main]
@@ -21,6 +22,7 @@ on:
       - 'offline-assets.json'
       - 'manifest.webmanifest'
       - 'assets/**'
+      - 'ui/**'
       - '.github/**'
   workflow_dispatch:
 
