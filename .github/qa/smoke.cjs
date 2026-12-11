@@ -113,7 +113,9 @@ async function responsiveHomeCover(browser){
     await p.locator('.continue-card img').evaluate(async img=>{await img.decode();});
     assert.match(await p.locator('.continue-card img').getAttribute('src'),/^ui\/episode-1-thumb-[a-f0-9]{10}\.webp$/);
     assert.equal(await p.evaluate(()=>performance.getEntriesByType('resource').some(e=>new URL(e.name).pathname.startsWith('/assets/scene-'))),false,'the card must not download original episode art');
-    assert.deepEqual(phone.loaded,['/'+compact],'first screen fetches only the mobile cover');
+    // The local fixture sets no-store. Worker installation can fetch the same URL
+    // again to make it available offline; it must never request the desktop cover.
+    assert.deepEqual([...new Set(phone.loaded)],['/'+compact],'first screen does not fetch the desktop cover');
     await ready(p);await mobile.setOffline(true);
     const offline=await mobile.newPage();await offline.goto(srv.url+'#home');
     assert.equal((await coverInfo(offline)).src,'/'+compact);
