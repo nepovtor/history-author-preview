@@ -21,7 +21,7 @@ const safePath=(root,request)=>{
   return file.startsWith(root+path.sep)?file:null;
 };
 
-async function server(initial){
+async function server(initial,chapterTwo){
   let root=initial, failPath, artworks=[];
   const listener=http.createServer(async(req,res)=>{
     try{
@@ -30,7 +30,8 @@ async function server(initial){
       const relative=path.relative(root,p).split(path.sep).join('/');
       if(relative.startsWith('assets/'))artworks.push(relative);
       if(relative===failPath){res.writeHead(503).end();return;}
-      const bytes=await fs.readFile(p);
+      const bytes=relative==='chapter2.js'&&chapterTwo
+        ?'const CHAPTER_TWO='+JSON.stringify(chapterTwo)+';':await fs.readFile(p);
       res.writeHead(200,{'content-type':mime[path.extname(p)]||'application/octet-stream','cache-control':'no-store'});
       res.end(bytes);
     }catch{res.writeHead(404).end();}
@@ -209,7 +210,7 @@ async function upgradeSaved(browser,tmp,label,sha){
 
 async function failedArtworkUpgrade(browser,tmp){
   const changed=await fs.mkdtemp(path.join(tmp,'changed-'));
-  for(const name of ['app.js','glass.js','index.html','chapter-2.html','manifest.webmanifest','offline-assets.json','offline.js','storage.js','story.js','styles.css','sw.js','vendor','icons','assets','ui']){
+  for(const name of ['app.js','chapter2.js','glass.js','index.html','chapter-2.html','manifest.webmanifest','offline-assets.json','offline.js','storage.js','story.js','styles.css','sw.js','vendor','icons','assets','ui']){
     await fs.cp(path.join(repo,name),path.join(changed,name),{recursive:true});
   }
   const original=newest.assets.find(x=>x.startsWith('assets/scene-01-'));
@@ -264,8 +265,80 @@ async function showChapters(page,viewport){
   }
 }
 
+async function chapterDirectory(browser){
+  const image=newest.assets.find(x=>x.startsWith('assets/scene-01-'));
+  // Synthetic parts exercise the reader without needing any unpublished material.
+  const parts=Array.from({length:4},(_,i)=>({
+    title:'Тест '+(i+1),date:'Ноябрь',place:'Севастополь',image,
+    text:['Строка 1\n\nСтрока 2','Финал'],cinemaY:[31,18],
+    frames:{0:{src:image,alt:'Первый кадр',title:'Кадр 1'},1:{src:image,alt:'Второй кадр'}}
+  }));
+  for(const [width,height,count] of [[320,568,0],[390,844,1],[390,844,4],[1440,900,4]]){
+    const srv=await server(repo,parts.slice(0,count));
+    const ctx=await browser.newContext({viewport:{width,height},reducedMotion:'reduce'});
+    try{
+      const p=await ctx.newPage(),errors=[];
+      p.on('pageerror',err=>errors.push(err.message));
+      await p.goto(srv.url+'#home');
+      await ready(p);
+      await showChapters(p,{width});
+      const one=p.getByRole('button',{name:/Глава 1.*Первые дни службы/});
+      const two=p.getByRole('button',{name:/Глава 2.*Сорок пять секунд/});
+      await one.press('Enter');
+      assert.equal(await one.getAttribute('aria-expanded'),'true');
+      const original=await p.locator('#parts-1 a').evaluateAll(rows=>rows.map(x=>x.hash));
+      assert.deepEqual(original,Array.from({length:8},(_,i)=>'#film/'+(i+1)+'/1'));
+      await one.press('ArrowDown');
+      assert(await two.evaluate(el=>el===document.activeElement));
+      await p.keyboard.press('Space');
+      assert.equal(await two.getAttribute('aria-expanded'),'true');
+      assert(!(await p.locator('#parts-1').isVisible()));
+      assert.equal(new URL(p.url()).hash,'#chapters/2');
+      await p.reload();
+      await p.locator('#parts-2').waitFor();
+      assert.equal(await p.locator('#parts-2 a').count(),count);
+      assert.equal(await p.locator('#parts-2 .upcoming').count(),4-count);
+      assert(await p.locator('#screen').evaluate(el=>el.scrollWidth<=el.clientWidth));
+      if(count){
+        await p.locator('#parts-2 a').first().click();
+        await visibleArt(p);
+        assert.equal(new URL(p.url()).hash,'#film/9/1');
+        assert.equal(await p.locator('.film h1').innerText(),'Кадр 1');
+        assert.equal(await p.locator('.film-exit').getAttribute('href'),'#chapters/2');
+        assert.equal(await p.locator('.film-caption').innerText(),'Строка 1\n\nСтрока 2');
+        await p.locator('.film-next').click();
+        await p.waitForURL('**/#film/9/2');
+        await p.locator('.film-track[aria-valuenow="2"]').waitFor();
+        assert.equal(await p.locator('.film-next').getAttribute('href'),count===1?'#chapters/2':'#film/10/1');
+        await p.goto(srv.url+'#chapter/9');
+        await p.locator('.reader-top').waitFor();
+        assert.match(await p.locator('.reader-top').innerText(),/Глава 2 · Часть 1/);
+        assert.equal(await p.locator('.reader-article .prose p').count(),3);
+        await p.goto(srv.url+'#chapters/2');
+        await p.locator('#parts-2 a[aria-current]').waitFor();
+        assert.equal(await p.locator('#parts-2 a[aria-current]').getAttribute('href'),'#film/9/2');
+        if(count===4){
+          await p.goto(srv.url+'#film/12/2');
+          await visibleArt(p);
+          await p.locator('.film-next').click();
+          await p.waitForURL('**/#ending/2');
+          assert.equal(await p.locator('a.primary').getAttribute('href'),'#diary/12');
+          await p.goto(srv.url+'#ending');
+          await p.locator('a.primary[href="#film/9/2"]').waitFor();
+          assert.match(await p.locator('.intro').innerText(),/0 из 8/);
+          assert.equal(await p.evaluate(()=>validateBackup({
+            app:'HIStory',version:1,state:{...state,bookmarks:Array.from({length:12},(_,i)=>i)}
+          }).bookmarks.length),12);
+        }
+      }
+      assert.deepEqual(errors,[]);
+    }finally{await ctx.close();await srv.close();}
+  }
+  console.log('PASS chapters: mobile and desktop, keyboard, deep links, empty/partial/full manifests, text, progress, backups');
+}
+
 async function chapterTwoTeaser(browser){
-  const srv=await server(repo);
+  const srv=await server(repo,[]);
   try{
     for(const viewport of [{width:390,height:844},{width:1440,height:900}]){
       const ctx=await browser.newContext({viewport});
@@ -277,8 +350,9 @@ async function chapterTwoTeaser(browser){
         await page.getByRole('link',{name:/Глава 2/}).click();
         await page.waitForURL('**/chapter-2.html');
         assert.equal((await page.locator('h1').innerText()).replace(/\s+/g,' '),'Глава вторая');
-        assert.equal(await page.locator('.caption').innerText(),'Вторая глава готовится.');
-        assert(await page.locator('footer .back').isVisible());
+        assert.equal(await page.locator('.caption').innerText(),'Сорок пять секунд · Севастополь, 26–29 ноября 1990 года.');
+        assert(await page.getByRole('link',{name:'К первой главе',exact:true}).isVisible());
+        assert(await page.getByRole('link',{name:'Читать вторую главу',exact:true}).isVisible());
         assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
         const support=page.getByRole('button',{name:'Поддержать проект'});
         await support.click();
@@ -332,6 +406,35 @@ async function chapterTwoTeaser(browser){
   }finally{await srv.close();}
 }
 
+async function publishedChapterTwo(browser){
+  const srv=await server(repo);
+  try{
+    for(const viewport of [{width:390,height:844},{width:1440,height:900}]){
+      const ctx=await browser.newContext({viewport,reducedMotion:"reduce"});
+      try{
+        const p=await ctx.newPage();
+        const errors=[];
+        p.on('pageerror',err=>errors.push(String(err)));
+        await p.goto(srv.url+'#chapters/2');
+        assert.equal(await p.locator('#parts-2 a').count(),4);
+        for(const [part,count] of [[9,5],[10,2],[11,2],[12,4]]){
+          for(let frame=1;frame<=count;frame++){
+            await p.goto(srv.url+'#film/'+part+'/'+frame);
+            await visibleArt(p);
+            await p.locator('.film-track[aria-valuenow="'+frame+'"][aria-valuemax="'+count+'"]').first().waitFor({state:"attached"});
+            if(part===12&&frame===2){
+              assert.equal(await p.getByRole('heading',{name:'Четыре часа на тумбочке',exact:true}).innerText(),'Четыре часа на тумбочке');
+              assert.match(await p.locator('.film-picture img[src$="ch2-29-02.webp"]').evaluate(async img=>{await img.decode();return img.currentSrc;}),/\/ch2-29-02\.webp$/);
+            }
+          }
+        }
+        assert.deepEqual(errors,[]);
+      }finally{await ctx.close();}
+    }
+  }finally{await srv.close();}
+  console.log('PASS published chapter 2: all four parts and thirteen illustrations, original duty frame, desktop and mobile');
+}
+
 async function main(){
   const tmp=await fs.mkdtemp(path.join(os.tmpdir(),'history-qa-'));
   const launch={headless:true};
@@ -340,7 +443,9 @@ async function main(){
   try{
     await telegramLaunchRoutes(browser);
     await responsiveHomeCover(browser);
+    await chapterDirectory(browser);
     await chapterTwoTeaser(browser);
+    await publishedChapterTwo(browser);
     await readAndResume(browser);
     for(const [label,sha] of sources)await upgradeSaved(browser,tmp,label,sha);
     await failedArtworkUpgrade(browser,tmp);

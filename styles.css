@@ -364,3 +364,34 @@ svg.icon{width:20px;height:20px;stroke-width:1.5}
 dialog::backdrop{background:#0d1410cc}
 .phone>.bottom-nav>a[aria-current="page"]{background:#34443a;color:#ffe0a6}
 .paper .primary,.light-reading .reader .primary{background:#d7c099;border-color:#8c7557;color:#342d23}
+
+/* Chapter directory, using the reader's existing palette and type. */
+.contents .volume {border-top:1px solid var(--line)}
+.volume h2 {margin:0}
+.volume-toggle {
+  width:100%;display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding:20px 4px;background:transparent;text-align:left;border:0;
+}
+.volume-cover {width:clamp(44px,14vw,66px);height:auto;aspect-ratio:3/4;object-fit:cover;border-radius:3px}
+.volume-toggle>span {flex:1}
+.volume-kicker {display:block;color:var(--gold);font:500 13px/1.3 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+.volume-toggle strong {display:block;margin-top:5px;font:400 clamp(22px,4vw,30px)/1.22 Georgia,serif}
+.volume-toggle .icon {flex:none;color:var(--gold);width:22px;height:22px}
+.volume-toggle[aria-expanded="true"] .icon {transform:rotate(90deg)}
+.volume-meta {margin:-6px 4px 12px;color:#c0bdad;font-size:13px;line-height:1.55}
+.volume-meta span {display:block;color:var(--gold);margin-top:5px}
+.volume .chapter-list {margin-bottom:20px}
+.volume .chapter-item:last-child {border-bottom:0}
+.volume .chapter-item {grid-template-columns:30px minmax(0,1fr) 20px;overflow-wrap:anywhere}
+.volume .upcoming,.volume .upcoming:hover {color:#bcb9ac;background:transparent}
+.volume-teaser {display:inline-flex;align-items:center;padding:0 4px;min-height:44px;color:var(--gold);font-size:14px}
+@media(min-width:900px){
+  .volume-meta {display:flex;align-items:baseline;justify-content:space-between}
+  .volume .chapter-item:nth-last-child(2):nth-child(odd) {border-bottom:0}
+}
+
+.chapter-two-film .film-caption{white-space:pre-line}
+@media(max-width:899px){
+ .chapter-two-film .film-original{position:absolute;z-index:4;display:grid;place-items:center;top:calc(12px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);width:44px;height:44px;border-radius:22px}
+ .chapter-two-film .film-original span{display:none}
+}
