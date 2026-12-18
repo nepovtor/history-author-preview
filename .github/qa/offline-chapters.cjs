@@ -134,12 +134,25 @@ async function verifyFlow(browser,tmp){
   assert.equal(await digestOnPage(p,art),updatedBytes);
   await p.goto(srv.url+'#settings');await saved(p,1);await saved(p,2);
   await clearButton(p,2).click();
-  await p.waitForFunction(sel=>!/сохранена/i.test(document.querySelector(sel)?.textContent||''),selector(2,'status'));
+  // Wait for the worker's completed DELETE, not the earlier busy label.
+  await p.waitForFunction(sel=>/Скачанная глава удалена/.test(document.querySelector(sel)?.textContent||''),selector(2,'status'));
+  const cachesByChapter=await p.evaluate(async()=>{
+    const registration=await navigator.serviceWorker.getRegistration();
+    const {chapters}=await (await fetch('./offline-assets.json')).json();
+    const keys=new Set(await caches.keys());
+    return chapters.map(({cache})=>keys.has(cache+'@'+encodeURIComponent(registration.scope)));
+  });
+  assert.deepEqual(cachesByChapter,[true,false],'only the selected chapter cache was removed');
   await p.goto(srv.url+'#film/1/1');await visibleArt(p);
   await p.goto(srv.url+'#diary/12');assert.equal(await p.locator('[data-note]').inputValue(),'Проверка офлайна');
+  // Use an explicit 503 to test the cache miss consistently across browser versions:
+  // network emulation does not always propagate to a newly controlled worker client.
+  await ctx.setOffline(false);
+  srv.use(updated,art);
   const afterDelete=await ctx.newPage();
   await afterDelete.goto(srv.url+'#film/12/2');
   await afterDelete.locator('.image-error').waitFor();
+  assert.ok(srv.requests().includes(art),'deleted artwork was requested rather than served by the cache');
   console.log('PASS stage 2: nested path, isolated downloads, cancel/resume, 13 illustrations & notes offline, failed-update rollback, same-name image refresh, chapter-specific delete');
  }finally{await ctx.close();await srv.close();}
 }
