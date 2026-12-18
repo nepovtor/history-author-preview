@@ -6,6 +6,8 @@ const http=require('node:http');
 const os=require('node:os');
 const path=require('node:path');
 const {execFileSync}=require('node:child_process');
+const {pathToFileURL}=require('node:url');
+const {embed,readPack}=require('../../ops/refresh-reader.cjs');
 const {chromium}=require('playwright');
 
 const repo=path.resolve(__dirname,'../..');
@@ -22,7 +24,16 @@ const safePath=(root,request)=>{
 };
 
 async function server(initial,chapterTwo){
-  let root=initial, failPath, artworks=[];
+  let root=initial, failPath, artworks=[], transform;
+  if(Array.isArray(chapterTwo)){
+    // Preview fixtures are isolated origins, never reduced production editions.
+    const pack=readPack(), catalog=pack.index.chapters[1];
+    pack.editions[catalog.file].parts=chapterTwo.map((part,n)=>({...part,id:catalog.parts[n].id}));
+    catalog.parts.forEach((entry,n)=>entry.available=n<chapterTwo.length);
+    pack.compatibility.chapters=pack.compatibility.chapters.slice(0,1);
+    transform=html=>embed(html,pack);
+  }else if(chapterTwo)transform=html=>embed(html,chapterTwo);
+
   const listener=http.createServer(async(req,res)=>{
     try{
       const p=safePath(root,req.url);
@@ -30,14 +41,14 @@ async function server(initial,chapterTwo){
       const relative=path.relative(root,p).split(path.sep).join('/');
       if(relative.startsWith('assets/'))artworks.push(relative);
       if(relative===failPath){res.writeHead(503).end();return;}
-      const bytes=relative==='chapter2.js'&&chapterTwo
-        ?'const CHAPTER_TWO='+JSON.stringify(chapterTwo)+';':await fs.readFile(p);
+      let bytes=await fs.readFile(p);
+      if(relative==='index.html'&&transform)bytes=transform(bytes.toString('utf8'));
       res.writeHead(200,{'content-type':mime[path.extname(p)]||'application/octet-stream','cache-control':'no-store'});
       res.end(bytes);
     }catch{res.writeHead(404).end();}
   });
   await new Promise(resolve=>listener.listen(0,'127.0.0.1',resolve));
-  return {url:'http://127.0.0.1:'+listener.address().port+'/', use(dir,fail){root=dir;failPath=fail;artworks=[];},requests(){return artworks.slice();},close:()=>new Promise(resolve=>listener.close(resolve))};
+  return {url:'http://127.0.0.1:'+listener.address().port+'/', use(dir,fail){root=dir;failPath=fail;artworks=[];},requests(){return artworks.slice();},edition(pack){transform=html=>embed(html,pack);},close:()=>new Promise(resolve=>listener.close(resolve))};
 }
 
 function archive(sha,dir){
@@ -210,19 +221,20 @@ async function upgradeSaved(browser,tmp,label,sha){
 
 async function failedArtworkUpgrade(browser,tmp){
   const changed=await fs.mkdtemp(path.join(tmp,'changed-'));
-  for(const name of ['app.js','chapter2.js','glass.js','index.html','chapter-2.html','manifest.webmanifest','offline-assets.json','offline.js','storage.js','story.js','styles.css','sw.js','vendor','icons','assets','ui']){
+  for(const name of ['app.js','content.js','content','ops','glass.js','index.html','chapter-2.html','manifest.webmanifest','offline-assets.json','offline.js','storage.js','styles.css','sw.js','vendor','icons','assets','ui']){
     await fs.cp(path.join(repo,name),path.join(changed,name),{recursive:true});
   }
   const original=newest.assets.find(x=>x.startsWith('assets/scene-01-'));
   const replacement='assets/scene-01-0123456789.webp';
   const nextCache='history-chapter-0123456789ab';
-  for(const file of ['offline-assets.json','sw.js','story.js']){
+  for(const file of ['offline-assets.json','sw.js','content/chapter-1.json']){
     const f=path.join(changed,file);
     let code=(await fs.readFile(f,'utf8')).replaceAll(original,replacement).replaceAll(newest.cache,nextCache);
     if(file==='sw.js')code=code.replace(/const VERSION="[a-f0-9]+"/,'const VERSION="0123456789ab"');
     await fs.writeFile(f,code);
   }
   await fs.copyFile(path.join(repo,original),path.join(changed,replacement));
+  execFileSync(process.execPath,['ops/refresh-reader.cjs'],{cwd:changed});
   const srv=await server(repo);
   const c=await browser.newContext();
   try{
@@ -435,6 +447,80 @@ async function publishedChapterTwo(browser){
   console.log('PASS published chapter 2: all four parts and thirteen illustrations, original duty frame, desktop and mobile');
 }
 
+async function contentManifestContracts(browser){
+  const pack=readPack(), ch3='chapter-3.json';
+  const narrative='Новая часть </script><script>window.injected=true</script>';
+  pack.index.chapters.push({
+    id:'chapter-three',number:3,title:'Испытательная глава',range:'Часть из тестовых данных',
+    cover:pack.index.chapters[0].cover,file:ch3,
+    parts:[{id:'new-part',alias:13,title:'Новая часть',date:'1 декабря',available:true}]
+  });
+  const image=newest.assets.find(x=>x.startsWith('assets/scene-01-'));
+  pack.editions[ch3]={id:'chapter-three',parts:[{
+    id:'new-part',title:'Новая часть',date:'1 декабря',place:'Севастополь',image,
+    text:[narrative],frames:{0:{src:image,alt:'Кадр'}}
+  }]};
+  const srv=await server(repo,pack);
+  const c=await browser.newContext({reducedMotion:'reduce'});
+  const p=await c.newPage();
+  try{
+    await p.goto(srv.url+'#chapters/chapter-three');
+    const chapter=p.locator('#heading-3');
+    await chapter.waitFor();
+    assert.equal(await chapter.getAttribute('aria-expanded'),'true');
+    assert.equal(await p.locator('#parts-3 a').getAttribute('href'),'#film/13/1');
+    await p.goto(srv.url+'#film/new-part/1');
+    await p.locator('.film-caption').waitFor();
+    assert.equal(await p.locator('.film-caption').innerText(),narrative);
+    assert.equal(await p.evaluate(()=>window.injected),undefined);
+    assert.equal(await p.locator('.film-next').getAttribute('href'),'#ending/3');
+    await p.goto(srv.url+'#ending/3');
+    assert.equal(await p.locator('a.primary').getAttribute('href'),'#diary/13');
+    await p.goto(srv.url+'#film/09/2');
+    await p.waitForFunction(()=>state.lastRead==='#film/9/2');
+    const before=await p.evaluate(async()=>{
+      await store.ready;
+      state.notes[11]='Сохранённая заметка';state.bookmarks.push(11);
+      await store.save();
+      const request=indexedDB.open('history-reader-v2',1);
+      const db=await new Promise((ok,fail)=>{request.onsuccess=()=>ok(request.result);request.onerror=()=>fail(request.error);});
+      const tx=db.transaction('reader','readonly'), read=tx.objectStore('reader').get('current');
+      const data=await new Promise((ok,fail)=>{read.onsuccess=()=>ok(read.result);read.onerror=()=>fail(read.error);});
+      db.close();
+      return {data,local:localStorage.getItem('history-reader-v1')};
+    });
+    assert.equal(before.data.state.notes[11],'Сохранённая заметка');
+    // Simulate both a malformed payload and a well formed but regressed release.
+    const shortened=structuredClone(pack), chapter2=shortened.index.chapters[1];
+    chapter2.parts.at(-1).available=false;
+    shortened.editions[chapter2.file].parts.pop();
+    for(const broken of [null,shortened]){
+      srv.edition(broken);
+      await p.goto(srv.url+'?restart=1#film/1/1');
+      await p.getByRole('heading',{name:'Не удалось загрузить главы'}).waitFor();
+      const after=await p.evaluate(async()=>{
+        const request=indexedDB.open('history-reader-v2',1);
+        const db=await new Promise((ok,fail)=>{request.onsuccess=()=>ok(request.result);request.onerror=()=>fail(request.error);});
+        const tx=db.transaction('reader','readonly'), read=tx.objectStore('reader').get('current');
+        const data=await new Promise((ok,fail)=>{read.onsuccess=()=>ok(read.result);read.onerror=()=>fail(read.error);});
+        db.close();
+        return {data,local:localStorage.getItem('history-reader-v1')};
+      });
+      assert.deepEqual(after,before,'malformed or shorter edition did not open or write the store');
+    }
+  }finally{await c.close();await srv.close();}
+  const local=await browser.newContext({reducedMotion:'reduce'});
+  try{
+    const page=await local.newPage(), requests=[];
+    page.on('request',req=>{if(/^https?:/.test(req.url()))requests.push(req.url());});
+    await page.goto(pathToFileURL(path.join(repo,'index.html')).href+'#film/12/2');
+    await visibleArt(page);
+    await page.getByRole('heading',{name:'Четыре часа на тумбочке',exact:true}).waitFor();
+    assert.deepEqual(requests,[]);
+  }finally{await local.close();}
+  console.log('PASS content manifest: data-only third chapter, stable aliases, escaped prose, file://, failed loads leave both stores untouched');
+}
+
 async function main(){
   const tmp=await fs.mkdtemp(path.join(os.tmpdir(),'history-qa-'));
   const launch={headless:true};
@@ -446,6 +532,7 @@ async function main(){
     await chapterDirectory(browser);
     await chapterTwoTeaser(browser);
     await publishedChapterTwo(browser);
+    await contentManifestContracts(browser);
     await readAndResume(browser);
     for(const [label,sha] of sources)await upgradeSaved(browser,tmp,label,sha);
     await failedArtworkUpgrade(browser,tmp);

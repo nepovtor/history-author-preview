@@ -390,8 +390,8 @@ dialog::backdrop{background:#0d1410cc}
   .volume .chapter-item:nth-last-child(2):nth-child(odd) {border-bottom:0}
 }
 
-.chapter-two-film .film-caption{white-space:pre-line}
+.portrait-film .film-caption{white-space:pre-line}
 @media(max-width:899px){
- .chapter-two-film .film-original{position:absolute;z-index:4;display:grid;place-items:center;top:calc(12px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);width:44px;height:44px;border-radius:22px}
- .chapter-two-film .film-original span{display:none}
+ .portrait-film .film-original{position:absolute;z-index:4;display:grid;place-items:center;top:calc(12px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);width:44px;height:44px;border-radius:22px}
+ .portrait-film .film-original span{display:none}
 }

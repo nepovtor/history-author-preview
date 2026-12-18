@@ -11,6 +11,8 @@ on:
       - 'manifest.webmanifest'
       - 'assets/**'
       - 'ui/**'
+      - 'content/**'
+      - 'ops/refresh-reader.cjs'
       - '.github/**'
   push:
     branches: [main]
@@ -23,6 +25,8 @@ on:
       - 'manifest.webmanifest'
       - 'assets/**'
       - 'ui/**'
+      - 'content/**'
+      - 'ops/refresh-reader.cjs'
       - '.github/**'
   workflow_dispatch:
 
@@ -61,6 +65,7 @@ jobs:
             if test -f ../../editorial-install.php; then php -l ../../editorial-install.php; fi
             php editorial.php
           fi
+      - run: node ../../ops/refresh-reader.cjs --check
       - run: npm ci --no-audit --no-fund
       - run: npx playwright install --with-deps chromium --only-shell
       - run: node smoke.cjs

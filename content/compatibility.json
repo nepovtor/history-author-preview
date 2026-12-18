@@ -1,0 +1,65 @@
+{
+  "version": 1,
+  "chapters": [
+    {
+      "id": "pervye-dni",
+      "number": 1,
+      "parts": [
+        {
+          "id": "prizyv",
+          "alias": 1
+        },
+        {
+          "id": "simferopol",
+          "alias": 2
+        },
+        {
+          "id": "kazarma",
+          "alias": 3
+        },
+        {
+          "id": "ispytanie",
+          "alias": 4
+        },
+        {
+          "id": "reshenie",
+          "alias": 5
+        },
+        {
+          "id": "pereodevanie",
+          "alias": 6
+        },
+        {
+          "id": "naznachenie",
+          "alias": 7
+        },
+        {
+          "id": "sevastopol",
+          "alias": 8
+        }
+      ]
+    },
+    {
+      "id": "sorok-pyat",
+      "number": 2,
+      "parts": [
+        {
+          "id": "sorok-pyat-sekund",
+          "alias": 9
+        },
+        {
+          "id": "kartoshka",
+          "alias": 10
+        },
+        {
+          "id": "vremya",
+          "alias": 11
+        },
+        {
+          "id": "dnevalny",
+          "alias": 12
+        }
+      ]
+    }
+  ]
+}
