@@ -1,27 +1,15 @@
 <?php
 declare(strict_types=1);
 // Only webhook entry point calls this file, with an authenticated update.
-function stars_db(string $file): PDO {
-    $db = new PDO('sqlite:'.$file, null, null, [PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);
-    $db->exec('PRAGMA busy_timeout=1000');
-    $db->exec('CREATE TABLE IF NOT EXISTS donations(id TEXT PRIMARY KEY, uid INTEGER NOT NULL,
-        amount INTEGER NOT NULL, created INTEGER NOT NULL, checkout TEXT UNIQUE,
-        charge TEXT UNIQUE, paid INTEGER, update_id INTEGER UNIQUE NOT NULL)');
-    $db->exec('CREATE TABLE IF NOT EXISTS support_tickets(id TEXT PRIMARY KEY, uid INTEGER NOT NULL,
-        created INTEGER NOT NULL, update_id INTEGER UNIQUE NOT NULL)');
-    $db->exec('CREATE TABLE IF NOT EXISTS donation_input(uid INTEGER PRIMARY KEY, expires INTEGER NOT NULL)');
-    return $db;
-}
-function stars_query(PDO $db, string $sql, array $params = []): PDOStatement {
-    $s = $db->prepare($sql);
-    $s->execute($params);
-    return $s;
-}
-function stars_atomic(PDO $db, callable $fn): mixed {
-    $db->exec('BEGIN IMMEDIATE');
-    try { $out=$fn(); $db->exec('COMMIT'); return $out; }
-    catch (Throwable $e) { $db->exec('ROLLBACK'); throw $e; }
-}
+require_once __DIR__.'/support-stars-storage.php';
+
+const STARS_INVOICE_TTL = 86400;
+const STARS_INVOICE_WINDOW = 60;
+const STARS_INVOICE_LIMIT = 5;
+const STARS_TICKET_WINDOW = 300;
+const STARS_TICKET_LIMIT = 3;
+const STARS_CUSTOM_AMOUNT_TTL = 900;
+
 final class StarsInvoiceAmountRejected extends RuntimeException {}
 function stars_parse_amount(string $input): ?int {
     if (!preg_match('/\A[0-9]+\z/',$input)) return null;
@@ -77,6 +65,8 @@ function stars_chat_amount(string $input): ?int {
     return stars_parse_amount($input);
 }
 function stars_handle(array $update, PDO $db, array $config, callable $api): void {
+    $store = new StarsStorage($db);
+    $clock=static fn():int=>time();
     $q=$update['pre_checkout_query']??null;
     if (is_array($q)) {
         $qid=$q['id']??null;
@@ -84,15 +74,7 @@ function stars_handle(array $update, PDO $db, array $config, callable $api): voi
         if(!is_string($qid)||$qid===''||!is_int($uid)) return;
         $ok=false;
         if (stars_payment_matches($q)) {
-            $ok=stars_atomic($db,function()use($db,$q,$uid,$qid){
-                $row=stars_query($db,'SELECT created,checkout,charge FROM donations WHERE id=? AND uid=? AND amount=?',
-                    [$q['invoice_payload'],$uid,$q['total_amount']])->fetch(PDO::FETCH_ASSOC);
-                if(!$row||$row['charge']!==null) return false;
-                if($row['checkout']!==null) return hash_equals($row['checkout'],$qid);
-                if(time()-(int)$row['created']>86400) return false;
-                stars_query($db,'UPDATE donations SET checkout=? WHERE id=?',[$qid,$q['invoice_payload']]);
-                return true;
-            });
+            $ok=$store->reserveCheckout($q['invoice_payload'],$uid,$q['total_amount'],$qid,STARS_INVOICE_TTL,$clock);
         }
         $reply=['pre_checkout_query_id'=>$qid,'ok'=>$ok];
         if(!$ok) $reply['error_message']='Этот счёт недоступен. Создайте новый через кнопку поддержки.';
@@ -107,13 +89,7 @@ function stars_handle(array $update, PDO $db, array $config, callable $api): voi
     if(is_array($p)){
         $charge=$p['telegram_payment_charge_id']??null;
         if(!stars_payment_matches($p)||!is_string($charge)||strlen($charge)<1||strlen($charge)>256) return;
-        $paid=stars_atomic($db,function()use($db,$p,$uid,$charge){
-            $row=stars_query($db,'SELECT charge FROM donations WHERE id=? AND uid=? AND amount=? AND checkout IS NOT NULL',
-                [$p['invoice_payload'],$uid,$p['total_amount']])->fetch(PDO::FETCH_ASSOC);
-            if(!$row||$row['charge']!==null||stars_query($db,'SELECT 1 FROM donations WHERE charge=?',[$charge])->fetchColumn())return false;
-            stars_query($db,'UPDATE donations SET charge=?,paid=? WHERE id=?',[$charge,time(),$p['invoice_payload']]);
-            return true;
-        });
+        $paid=$store->recordPayment($p['invoice_payload'],$uid,$p['total_amount'],$charge,$clock);
         if($paid){
             try{$api('sendMessage',['chat_id'=>$uid,'text'=>'Спасибо за поддержку HIStory! Звёзды получены.']);}
             catch(Throwable){error_log('HIStory support: receipt message not delivered');}
@@ -124,7 +100,7 @@ function stars_handle(array $update, PDO $db, array $config, callable $api): voi
     if(!is_string($txt))return;
     $txt=trim($txt);
     if ($txt==='Помощь с оплатой'||preg_match('/\A\/paysupport(?:@history_three_years_bot)?\z/i',$txt)) {
-        stars_query($db,'DELETE FROM donation_input WHERE uid=?',[$uid]);
+        $store->clearCustomAmount($uid);
         $api('sendMessage',['chat_id'=>$uid,'text'=>"Помощь с оплатой HIStory: напиши /support и свой вопрос одним сообщением.
 ".
             "Пример: /support Звёзды списались, а подтверждения нет.
@@ -140,13 +116,8 @@ function stars_handle(array $update, PDO $db, array $config, callable $api): voi
             return;
         }
         if(!is_int($update['update_id']??null))return;
-        $ticket=stars_atomic($db,function()use($db,$uid,$update){
-            if(stars_query($db,'SELECT 1 FROM support_tickets WHERE update_id=?',[$update['update_id']])->fetchColumn())return null;
-            if((int)stars_query($db,'SELECT COUNT(*) FROM support_tickets WHERE uid=? AND created > ?',[$uid,time()-300])->fetchColumn()>=3)return null;
-            $id=bin2hex(random_bytes(6));
-            stars_query($db,'INSERT INTO support_tickets(id,uid,created,update_id) VALUES(?,?,?,?)',[$id,$uid,time(),$update['update_id']]);
-            return $id;
-        });
+        $ticket=$store->createTicket($uid,$update['update_id'],STARS_TICKET_WINDOW,STARS_TICKET_LIMIT,
+            $clock,static fn():string=>bin2hex(random_bytes(6)));
         if(!$ticket)return;
         $api('sendMessage',['chat_id'=>$admin,'text'=>"HIStory · Обращение $ticket
 ".$body."
@@ -158,9 +129,9 @@ function stars_handle(array $update, PDO $db, array $config, callable $api): voi
     }
     if ($uid===$admin && preg_match('/\A\/answer(?:@history_three_years_bot)? ([a-f0-9]{12})\s+(.+)\z/isu',$txt,$mAnswer)) {
         $answer=trim($mAnswer[2]);
-        $receiver=stars_query($db,'SELECT uid FROM support_tickets WHERE id=?',[$mAnswer[1]])->fetchColumn();
-        if($receiver!==false&&$answer!==''&&strlen($answer)<=1600){
-            $api('sendMessage',['chat_id'=>(int)$receiver,'text'=>"Ответ команды HIStory · {$mAnswer[1]}
+        $receiver=$store->ticketRecipient($mAnswer[1]);
+        if($receiver!==null&&$answer!==''&&strlen($answer)<=1600){
+            $api('sendMessage',['chat_id'=>$receiver,'text'=>"Ответ команды HIStory · {$mAnswer[1]}
 ".$answer,
                 'link_preview_options'=>['is_disabled'=>true]]);
             $api('sendMessage',['chat_id'=>$admin,'text'=>'Ответ отправлен от имени бота.']);
@@ -168,7 +139,7 @@ function stars_handle(array $update, PDO $db, array $config, callable $api): voi
         return;
     }
     if($txt==='Назад'||preg_match('/\A\/(?:start|open|help|menu)(?:@history_three_years_bot)?\z/i',$txt)){
-        stars_query($db,'DELETE FROM donation_input WHERE uid=?',[$uid]);
+        $store->clearCustomAmount($uid);
         $api('sendMessage',['chat_id'=>$uid,'text'=>"Это HIStory. Открой читалку или поддержи проект прямо здесь.\n".
             "Команды: /open — читать, /donate — поддержать, /paysupport — помощь с оплатой.",
             'reply_markup'=>stars_chat_keyboard(false)]);
@@ -181,13 +152,12 @@ function stars_handle(array $update, PDO $db, array $config, callable $api): voi
             $api('sendMessage',['chat_id'=>$uid,'text'=>'Поддержка сейчас недоступна. Чтение работает как обычно.']);
             return;
         }
-        stars_query($db,'DELETE FROM donation_input WHERE expires<=?',[time()]);
+        $store->pruneCustomAmounts($clock());
         if($askCustom){
-            stars_query($db,'INSERT INTO donation_input(uid,expires) VALUES(?,?) ON CONFLICT(uid) DO UPDATE SET expires=excluded.expires',
-                [$uid,time()+900]);
+            $store->rememberCustomAmount($uid,$clock()+STARS_CUSTOM_AMOUNT_TTL);
             $prompt='Напиши, сколько звёзд хочешь отправить. Например, 7 или 99 000. Списание только после отдельного подтверждения в Telegram.';
         }else{
-            stars_query($db,'DELETE FROM donation_input WHERE uid=?',[$uid]);
+            $store->clearCustomAmount($uid);
             $prompt="Выбери готовую сумму или нажми «Своя сумма». Можно сразу написать /donate 7.\n".
                 'Это добровольная поддержка, а не покупка главы.';
         }
@@ -200,7 +170,7 @@ function stars_handle(array $update, PDO $db, array $config, callable $api): voi
     if($input===null&&preg_match('/\A\/start(?:@history_three_years_bot)? support_([^\s]{1,48})\z/i',$txt,$match))$input=$match[1];
     if($input===null&&preg_match('/\A\/donate(?:@history_three_years_bot)?\s+([^\r\n]{1,64})\z/iu',$txt,$match))$input=$match[1];
     if($input===null&&!str_starts_with($txt,'/')&&
-        stars_query($db,'SELECT 1 FROM donation_input WHERE uid=? AND expires>?',[$uid,time()])->fetchColumn())$input=$txt;
+        $store->hasCustomAmount($uid,$clock()))$input=$txt;
     if($input===null)return;
     $amount=stars_chat_amount($input);
     if($amount===null){
@@ -208,16 +178,9 @@ function stars_handle(array $update, PDO $db, array $config, callable $api): voi
         return;
     }
     if(!is_int($update['update_id']??null))return;
-    stars_query($db,'DELETE FROM donation_input WHERE uid=?',[$uid]);
-    $id=stars_atomic($db,function()use($db,$uid,$amount,$update){
-        $now=time();
-        stars_query($db,'DELETE FROM donations WHERE checkout IS NULL AND charge IS NULL AND created < ?',[$now-86400]);
-        if(stars_query($db,'SELECT 1 FROM donations WHERE update_id=?',[$update['update_id']])->fetchColumn())return null;
-        if((int)stars_query($db,'SELECT COUNT(*) FROM donations WHERE uid=? AND created > ?',[$uid,$now-60])->fetchColumn()>=5)return null;
-        $id='support:'.bin2hex(random_bytes(24));
-        stars_query($db,'INSERT INTO donations (id,uid,amount,created,update_id) VALUES(?,?,?,?,?)',[$id,$uid,$amount,$now,$update['update_id']]);
-        return $id;
-    });
+    $store->clearCustomAmount($uid);
+    $id=$store->createInvoice($uid,$amount,$update['update_id'],STARS_INVOICE_TTL,STARS_INVOICE_WINDOW,STARS_INVOICE_LIMIT,
+        $clock,static fn():string=>'support:'.bin2hex(random_bytes(24)));
     if(!$id)return;
     try {
         $api('sendInvoice',['chat_id'=>$uid,'title'=>'Поддержка HIStory',
