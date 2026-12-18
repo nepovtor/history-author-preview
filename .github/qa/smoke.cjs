@@ -223,7 +223,7 @@ async function upgradeSaved(browser,tmp,label,sha){
 
 async function failedArtworkUpgrade(browser,tmp){
   const changed=await fs.mkdtemp(path.join(tmp,'changed-'));
-  for(const name of ['app.js','content.js','content','ops','glass.js','index.html','chapter-2.html','manifest.webmanifest','offline-assets.json','offline.js','storage.js','styles.css','sw.js','vendor','icons','assets','ui']){
+  for(const name of ['app.js','content.js','content','ops','glass.js','index.html','chapter-2.html','manifest.webmanifest','offline-assets.json','offline.js','reader-analytics.js','storage.js','styles.css','sw.js','vendor','icons','assets','ui']){
     await fs.cp(path.join(repo,name),path.join(changed,name),{recursive:true});
   }
   const original=originalScene;
