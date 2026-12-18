@@ -18,8 +18,19 @@ function history_visits_origin(mixed $value): ?string {
 
 /** Load a dedicated metrics-only JSON file. Does not load the admin login or Stars config. */
 function history_visits_environment_settings(): array {
-    $file = history_reporting_private_path(getenv('HISTORY_VISITS_CONFIG'), true);
-    if ($file === null) {
+    $path = getenv('HISTORY_VISITS_CONFIG');
+    if ($path === false) {
+        // Cloudways Flexible may clear FPM environment variables. Use only the fixed
+        // app-private location, never a path provided by a request or a public file.
+        $app = realpath(dirname(__DIR__, 2));
+        if ($app !== false && is_dir($app.'/private_html')) {
+            $path = $app.'/private_html/history-visits/config.json';
+        }
+    }
+    $file = history_reporting_private_path($path, true);
+    $mode = $file === null ? false : @fileperms($file);
+    if ($file === null || !is_string($path) || $file !== $path || is_link($path)
+        || $mode === false || ($mode & 0077) !== 0) {
         return [];
     }
     try {

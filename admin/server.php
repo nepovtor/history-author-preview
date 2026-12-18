@@ -27,15 +27,19 @@ function history_admin_read(string $path,int $limit):string {
 }
 function history_admin_config():array {
     $location=getenv('HISTORY_ADMIN_CONFIG');
+    if($location===false){
+        // Conventional Cloudways private configuration. An explicitly set
+        // variable, even empty or invalid, never falls back to this location.
+        $site=dirname(__DIR__);$parent=dirname($site);
+        if(basename($site)==='public_html'&&realpath($site)===$site&&realpath($parent)===$parent)
+            $location=$parent.'/private_html/history-admin/config.json';
+    }
     $path=history_admin_private_path($location,false);
     $cfg=json_decode(history_admin_read($path,16384),true,24,JSON_THROW_ON_ERROR);
     if(!is_array($cfg)||($cfg['enabled']??false)!==true
         ||!is_string($cfg['password_hash']??null)||password_get_info($cfg['password_hash'])['algo']===null)
         throw new RuntimeException('Admin unavailable');
     $cfg['private_root']=history_admin_private_path($cfg['private_root']??null,true);
-    $node=$cfg['node']??null;
-    if(!is_string($node)||!str_starts_with($node,'/')||!is_file($node)||!is_executable($node))
-        throw new RuntimeException('Builder unavailable');
     $explicit=$cfg['approved_art_dir']??null;
     $pubArt=$cfg['publication']['approved_art_dir']??null;
     if($explicit!==null&&$pubArt!==null&&$explicit!==$pubArt)throw new RuntimeException('Mismatched art location');
@@ -122,13 +126,29 @@ function history_admin_write(string $file,string $data):void {
             throw new RuntimeException('Could not write private draft');
     }finally{if(is_file($tmp))unlink($tmp);}
 }
-function history_admin_publication_enabled(array $cfg):bool {return ($cfg['publication']['enabled']??false)===true;}
+function history_admin_can_node(mixed $node):bool {
+    return is_string($node)&&str_starts_with($node,'/')&&is_file($node)&&is_executable($node)
+        &&function_exists('proc_open')&&function_exists('proc_get_status')
+        &&function_exists('proc_terminate')&&function_exists('proc_close');
+}
+function history_admin_publication_enabled(array $cfg):bool {
+    return ($cfg['publication']['enabled']??false)===true&&history_admin_can_node($cfg['node']??null)
+        &&history_admin_can_node($cfg['publication']['node']??null)
+        &&function_exists('symlink')&&function_exists('readlink');
+}
 function history_admin_publication(array $cfg):HistoryPublication {
     if(!history_admin_publication_enabled($cfg))throw new HistoryAdminError(403,'publication_disabled');
     require_once dirname(__DIR__).'/editorial-publication.php';
     return new HistoryPublication($cfg['publication']);
 }
 function history_admin_validate(array $cfg,?string $incoming=null,?string $prior=null):object {
+    if(!history_admin_can_node($cfg['node']??null)){
+        require_once __DIR__.'/validate-draft.php';
+        return HistoryAdminPortableDraft::validate($incoming,$prior);
+    }
+    // A capable Node validator stays authoritative. Never retry validation
+    // failures or execution errors through a different validator.
+    if(($incoming===null)!==($prior===null))throw new RuntimeException('Missing prior draft');
     $files=[];
     try{
         if($incoming!==null&&$prior!==null){
