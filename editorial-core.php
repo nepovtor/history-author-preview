@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/editorial-publication-bot.php';
 
 function editorial_questions(): array {
     return [
@@ -33,9 +34,18 @@ function editorial_atomic(PDO $db, callable $cb):mixed {
 }
 function editorial_call(string $token,string $method,array $params=[]):array|bool {
     $ch=curl_init('https://api.telegram.org/bot'.$token.'/'.$method);
+    $document=$method==='sendDocument'?($params['publication_document']??null):null;
+    $fields=null;
+    if(is_array($document)){
+        unset($params['publication_document']);
+        foreach($params as $key=>$value)$params[$key]=is_bool($value)?($value?'true':'false'):(string)$value;
+        $params['document']=new CURLStringFile($document['bytes'],$document['filename'],$document['mime']);
+        $fields=$params;
+    }
     curl_setopt_array($ch,[CURLOPT_IPRESOLVE=>CURL_IPRESOLVE_V4,CURLOPT_POST=>true,
-        CURLOPT_HTTPHEADER=>['Content-Type: application/json'],CURLOPT_POSTFIELDS=>json_encode($params?:new stdClass(),JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE),
-        CURLOPT_RETURNTRANSFER=>true,CURLOPT_FOLLOWLOCATION=>false,CURLOPT_CONNECTTIMEOUT_MS=>2000,CURLOPT_TIMEOUT_MS=>5000]);
+        CURLOPT_HTTPHEADER=>$fields===null?['Content-Type: application/json']:[],
+        CURLOPT_POSTFIELDS=>$fields??json_encode($params?:new stdClass(),JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE),
+        CURLOPT_RETURNTRANSFER=>true,CURLOPT_FOLLOWLOCATION=>false,CURLOPT_CONNECTTIMEOUT_MS=>2000,CURLOPT_TIMEOUT_MS=>$fields===null?5000:12000]);
     $raw=curl_exec($ch);
     curl_close($ch);
     $response=is_string($raw)?json_decode($raw,true):null;
@@ -82,7 +92,7 @@ function editorial_remove_author(PDO $db,int $updateId):?string {
         return 'Доступ предыдущего автора отключён. Старые приглашения недействительны.'.($answers?' Его ответы сохранены: /archive.':' Сохранённых ответов не было.');
     });
 }
-function editorial_handle(PDO $db,array $cfg,array $update,callable $send):void {
+function editorial_handle(PDO $db,array $cfg,array $update,callable $send,?callable $publicationFactory=null,?callable $readPublicationUpload=null):void {
     $m=$update['message']??[];
     $uid=$m['from']['id']??null;
     if(!is_int($uid)||$uid<1||($m['chat']['type']??'')!=='private'||($m['chat']['id']??null)!==$uid||($m['from']['is_bot']??false))return;
@@ -112,13 +122,17 @@ function editorial_handle(PDO $db,array $cfg,array $update,callable $send):void 
             return $which;
         });
         if($claimed==='owner'){
-            $notice($uid,"Ты подключён как редактор HIStory.\n/invite — одноразовая ссылка для автора\n/answers — ответы автора\n/questions — список вопросов\n/preview — как выглядит первое сообщение автора");
+            $notice($uid,"Ты подключён как редактор HIStory.\n/invite — одноразовая ссылка для автора\n/answers — ответы автора\n/questions — список вопросов\n/preview — как выглядит первое сообщение автора".($publicationFactory===null?'':"\n/publishing — публикация глав"));
         }elseif($claimed==='author'){
             $notice($uid,editorial_welcome($questions),true);
         }else $notice($uid,'Ссылка недействительна или уже использована. Попроси редактора прислать новую.');
         return;
     }
     if($role==='owner'){
+        $caption=$m['caption']??null;
+        $publicationText=isset($m['document'])&&is_string($caption)?trim($caption):$txt;
+        $publicationText=preg_replace('/\A(\/[a-z_]+)@history_editorial_bot(?=\s|\z)/i','$1',$publicationText);
+        if(editorial_publication_handle($db,$uid,$update['update_id'],$publicationText,$m['document']??null,$send,$publicationFactory,$readPublicationUpload))return;
         if($txt==='/removeauthor'){
             $result=editorial_remove_author($db,$update['update_id']);
             if($result!==null)$notice($uid,$result,true);
@@ -177,7 +191,7 @@ function editorial_handle(PDO $db,array $cfg,array $update,callable $send):void 
                 $list[]=$line;
             }
             if($list)$notice($uid,implode("\n\n",$list),true);
-        }else $notice($uid,"Редакция HIStory\n/invite — пригласить автора\n/answers — посмотреть ответы\n/questions — список вопросов\n/preview — как выглядит первое сообщение автора");
+        }else $notice($uid,"Редакция HIStory\n/invite — пригласить автора\n/answers — посмотреть ответы\n/questions — список вопросов\n/preview — как выглядит первое сообщение автора".($publicationFactory===null?'':"\n/publishing — публикация глав"));
         return;
     }
     if($role!=='author'){

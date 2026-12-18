@@ -13,6 +13,7 @@ on:
       - 'ui/**'
       - 'content/**'
       - 'ops/refresh-reader.cjs'
+      - 'ops/publication-bridge.cjs'
       - '.github/**'
   push:
     branches: [main]
@@ -27,6 +28,7 @@ on:
       - 'ui/**'
       - 'content/**'
       - 'ops/refresh-reader.cjs'
+      - 'ops/publication-bridge.cjs'
       - '.github/**'
   workflow_dispatch:
 
@@ -62,11 +64,15 @@ jobs:
           if test -f ../../editorial-inbox.php; then
             php -l ../../editorial-inbox.php
             php -l ../../editorial-core.php
+            php -l ../../editorial-publication.php
+            php -l ../../editorial-publication-bot.php
             if test -f ../../editorial-install.php; then php -l ../../editorial-install.php; fi
             php editorial.php
+            php editorial-publication-bot.php
           fi
       - run: node ../../ops/refresh-reader.cjs --check
       - run: npm ci --no-audit --no-fund
       - run: npx playwright install --with-deps chromium --only-shell
       - run: node smoke.cjs
       - run: node offline-chapters.cjs
+      - run: node editorial-release.cjs
