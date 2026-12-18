@@ -64,10 +64,12 @@ jobs:
           if test -f ../../editorial-inbox.php; then
             php -l ../../editorial-inbox.php
             php -l ../../editorial-core.php
+            php -l ../../editorial-repository.php
             php -l ../../editorial-publication.php
             php -l ../../editorial-publication-bot.php
             if test -f ../../editorial-install.php; then php -l ../../editorial-install.php; fi
             php editorial.php
+            php editorial-repository.php
             php editorial-publication-bot.php
           fi
       - run: node ../../ops/refresh-reader.cjs --check

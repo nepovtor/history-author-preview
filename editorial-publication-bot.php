@@ -60,14 +60,14 @@ function editorial_publication_record(array $record):string {
 }
 
 function editorial_publication_handle(
-    PDO $db,int $uid,int $updateId,string $command,mixed $document,
+    HistoryEditorialRepository $repo,int $uid,int $updateId,string $command,mixed $document,
     callable $send,?callable $factory,?callable $readUpload
 ):bool {
     if(!preg_match('/\A\/(draft|review|approve|publish|rollback|release|baseline|publishing)(?:\s|\z)/',$command))return false;
     $notice=static fn(string $text)=>$send('sendMessage',['chat_id'=>$uid,'text'=>$text,
         'protect_content'=>true,'link_preview_options'=>['is_disabled'=>true]]);
     // Deduplicate operations before I/O. A new command can safely recheck status after any interruption.
-    if(!editorial_query($db,'INSERT OR IGNORE INTO editorial_updates(id) VALUES(?)',[$updateId])->rowCount())return true;
+    if(!$repo->markUpdate($updateId))return true;
     try{
         $publication=$factory===null?null:$factory();
         if($publication===null){$notice('Публикация ещё не подключена. Анкета автора продолжает работать.');return true;}
