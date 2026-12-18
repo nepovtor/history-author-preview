@@ -76,6 +76,7 @@ jobs:
             php editorial-repository.php
             php editorial-publication-bot.php
             php -l ../../history-admin.php
+            php -l ../../history-admin-setup.php
             php -l ../../visits.php
             php admin-reporting.php
             php -d disable_functions=proc_open,proc_get_status,proc_close,proc_terminate,symlink,putenv admin-portable.php
@@ -87,4 +88,5 @@ jobs:
       - run: node offline-chapters.cjs
       - run: node editorial-release.cjs
       - run: node admin.cjs
+      - run: node admin-setup.cjs
       - run: node admin-traffic.cjs
