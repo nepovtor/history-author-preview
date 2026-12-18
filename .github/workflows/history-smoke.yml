@@ -12,6 +12,7 @@ on:
       - 'assets/**'
       - 'ui/**'
       - 'content/**'
+      - 'admin/**'
       - 'ops/refresh-reader.cjs'
       - 'ops/publication-bridge.cjs'
       - '.github/**'
@@ -27,6 +28,7 @@ on:
       - 'assets/**'
       - 'ui/**'
       - 'content/**'
+      - 'admin/**'
       - 'ops/refresh-reader.cjs'
       - 'ops/publication-bridge.cjs'
       - '.github/**'
@@ -73,6 +75,9 @@ jobs:
             php editorial.php
             php editorial-repository.php
             php editorial-publication-bot.php
+            php -l ../../history-admin.php
+            php -l ../../visits.php
+            php admin-reporting.php
           fi
       - run: node ../../ops/refresh-reader.cjs --check
       - run: npm ci --no-audit --no-fund
@@ -80,3 +85,5 @@ jobs:
       - run: node smoke.cjs
       - run: node offline-chapters.cjs
       - run: node editorial-release.cjs
+      - run: node admin.cjs
+      - run: node admin-traffic.cjs

@@ -6,7 +6,7 @@ const crypto=require('node:crypto');
 const {register}=require('../content.js');
 const {readPack,refresh}=require('./refresh-reader.cjs');
 const source=path.resolve(__dirname,'..');
-const baseFiles=['index.html','chapter-2.html','manifest.webmanifest','offline-assets.json','app.js','content.js','offline.js','storage.js','styles.css','sw.js'];
+const baseFiles=['index.html','chapter-2.html','manifest.webmanifest','offline-assets.json','app.js','content.js','offline.js','reader-analytics.js','storage.js','styles.css','sw.js'];
 const maxPack=512*1024;
 const sha=bytes=>crypto.createHash('sha256').update(bytes).digest('hex');
 const isObject=v=>!!v&&typeof v==='object'&&!Array.isArray(v);
