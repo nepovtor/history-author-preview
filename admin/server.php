@@ -2,6 +2,8 @@
 declare(strict_types=1);
 if(!defined('HISTORY_ADMIN_APP')){http_response_code(404);exit;}
 
+require_once __DIR__.'/telegram-login.php';
+
 const HISTORY_ADMIN_LIMIT=524288;
 final class HistoryAdminError extends RuntimeException {
     public function __construct(public readonly int $status, string $code){parent::__construct($code);}
@@ -68,7 +70,10 @@ function history_admin_session(array $cfg,bool $secure):void {
     $scope=dirname($_SERVER['SCRIPT_NAME']??'/history-admin.php');
     session_set_cookie_params(['lifetime'=>0,'path'=>rtrim($scope,'/').'/','secure'=>$secure,'httponly'=>true,'samesite'=>'Strict']);
     if(!session_start())throw new RuntimeException('Session unavailable');
-    $now=time();$fingerprint=hash('sha256',$cfg['password_hash']);
+    $now=time();
+    $telegram=($_SESSION['login_method']??null)==='telegram';
+    $settings=$telegram?history_admin_tg_config($cfg):null;
+    $fingerprint=$telegram&&$settings===null?null:history_admin_session_fingerprint($cfg,$settings);
     if(isset($_SESSION['admin'])&&($_SESSION['admin']!==$fingerprint||$now-($_SESSION['issued']??0)>43200||$now-($_SESSION['seen']??0)>1800)){
         $_SESSION=[];session_regenerate_id(true);
     }
@@ -103,8 +108,16 @@ function history_admin_login(array $cfg,mixed $guess):void {
     }catch(Throwable $e){$db->exec('ROLLBACK');throw $e;}
     if($blocked)throw new HistoryAdminError(429,'login_throttled');
     if(!$ok)throw new HistoryAdminError(401,'login_failed');
+    history_admin_grant_session($cfg);
+}
+function history_admin_session_fingerprint(array $cfg,?array $telegram=null):string {
+    if($telegram===null)return hash('sha256',$cfg['password_hash']);
+    return hash_hmac('sha256','telegram-session:'.$telegram['owner_id'].':'.$cfg['password_hash'],$telegram['key']);
+}
+function history_admin_grant_session(array $cfg,?array $telegram=null):void {
     if(!session_regenerate_id(true))throw new RuntimeException('Session rotation failed');
-    $_SESSION=['admin'=>hash('sha256',$cfg['password_hash']),'issued'=>time(),'seen'=>time(),'csrf'=>bin2hex(random_bytes(32))];
+    $_SESSION=['admin'=>history_admin_session_fingerprint($cfg,$telegram),'issued'=>time(),'seen'=>time(),
+        'csrf'=>bin2hex(random_bytes(32)),'login_method'=>$telegram===null?'password':'telegram'];
 }
 function history_admin_logout():void {
     $opts=session_get_cookie_params();

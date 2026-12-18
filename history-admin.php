@@ -12,7 +12,7 @@ header('X-Frame-Options: DENY');
 header('X-Robots-Tag: noindex, nofollow, noarchive');
 header("Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
 
-function history_admin_shell(bool $authed,string $error=''):never {
+function history_admin_shell(bool $authed,string $error='',bool $telegram=false):never {
     header('Content-Type: text/html; charset=utf-8');
     $escape=static fn(string $text):string=>htmlspecialchars($text,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8');
     $csrf=$escape($_SESSION['csrf']??'');
@@ -25,6 +25,18 @@ function history_admin_shell(bool $authed,string $error=''):never {
     }else{
         echo '<main id="admin-app" class="admin-login"><h1>Редакция HIStory</h1><p>Закрытый вход для владельца.</p>';
         if($error!=='')echo '<p role="alert">'.$escape($error).'</p>';
+        if($telegram){
+            $challenge=$_SESSION['tg_challenge']??null;
+            $hasChallenge=is_string($challenge)&&($_SESSION['tg_expires']??0)>time();
+            if($hasChallenge){
+                echo '<p><a class="admin-telegram-link" target="_blank" rel="noopener noreferrer" href="'.$escape(HISTORY_ADMIN_TG_BOT.$challenge).'">Открыть редакционного бота ↗</a></p>';
+                echo '<p>Нажмите «Запустить» в Telegram, затем введите код здесь, в той же вкладке. Код действует до пяти минут. Никому его не пересылайте.</p>';
+                echo '<form method="post"><input type="hidden" name="action" value="telegram_finish"><input type="hidden" name="csrf" value="'.$csrf.'"><label>Код из Telegram<input name="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{8}" maxlength="8" required></label><button type="submit">Подтвердить вход</button></form>';
+            }else{
+                echo '<form method="post"><input type="hidden" name="action" value="telegram_begin"><input type="hidden" name="csrf" value="'.$csrf.'"><button type="submit">Войти через Telegram</button></form>';
+            }
+            echo '<hr><p>Или войдите с паролем.</p>';
+        }
         echo '<form method="post"><input type="hidden" name="action" value="login"><input type="hidden" name="csrf" value="'.$csrf.'"><label>Пароль<input name="password" type="password" autocomplete="current-password" maxlength="1024" required></label><button type="submit">Войти</button></form></main>';
     }
     echo '</body></html>';exit;
@@ -48,6 +60,7 @@ function history_admin_release_result(array $record):array {
 try{
     $cfg=history_admin_config();
 }catch(Throwable){http_response_code(404);exit;}
+$telegram=history_admin_tg_config($cfg);
 $method=$_SERVER['REQUEST_METHOD']??'';
 $api=$_GET['api']??null;
 $image=$_GET['image']??null;
@@ -59,7 +72,7 @@ try{
         if(!history_admin_authenticated()){
             if($wantsJson)throw new HistoryAdminError(401,'login_required');
             if($image!==null)throw new HistoryAdminError(404,'not_found');
-            history_admin_shell(false);
+            history_admin_shell(false,'',$telegram!==null);
         }
         $csrf=$_SESSION['csrf'];
         session_write_close();
@@ -94,6 +107,20 @@ try{
     }else $body=(object)$_POST;
     $action=$body->action??null;
     history_admin_csrf($body->csrf??null);
+    if(in_array($action,['telegram_begin','telegram_finish'],true)){
+        if($telegram===null||$api!==null||$image!==null)throw new HistoryAdminError(404,'not_found');
+        if($type!=='application/x-www-form-urlencoded')throw new HistoryAdminError(400,'invalid_form');
+        if(history_admin_authenticated())history_admin_redirect();
+        try{
+            if($action==='telegram_begin')history_admin_tg_begin($cfg,$telegram);
+            else history_admin_tg_finish($cfg,$telegram,$body->code??null);
+        }catch(HistoryAdminError $e){throw $e;}
+        catch(Throwable){
+            error_log('HIStory admin: Telegram login unavailable');
+            throw new HistoryAdminError(503,'telegram_unavailable');
+        }
+        history_admin_redirect();
+    }
     if($action==='login'){
         if($type==='application/json')throw new HistoryAdminError(400,'invalid_form');
         history_admin_login($cfg,$body->password??null);
@@ -145,7 +172,17 @@ try{
     if($wantsJson)history_admin_json(['error'=>$e->getMessage()],$e->status);
     http_response_code($e->status);
     if(in_array($e->getMessage(),['login_failed','login_throttled','csrf'],true)&&!history_admin_authenticated())
-        history_admin_shell(false,$e->status===429?'Слишком много попыток. Попробуйте через 15 минут.':'Не удалось войти. Проверьте пароль и повторите.');
+        history_admin_shell(false,$e->status===429?'Слишком много попыток. Попробуйте через 15 минут.':'Не удалось войти. Проверьте пароль и повторите.',$telegram!==null);
+    if(str_starts_with($e->getMessage(),'telegram_')&&!history_admin_authenticated()){
+        $tip=match($e->getMessage()){
+            'telegram_expired'=>'Запрос истёк. Начните вход заново.',
+            'telegram_throttled'=>'Слишком много запросов. Подождите пять минут или войдите с паролем.',
+            'telegram_unissued'=>'Сначала запросите код в редакционном боте.',
+            'telegram_unavailable'=>'Вход через Telegram временно недоступен. Войдите с паролем.',
+            default=>'Код не подошёл. Проверьте его и повторите.',
+        };
+        history_admin_shell(false,$tip,$telegram!==null);
+    }
     exit;
 }catch(Throwable){
     // No configuration, absolute paths, tokens or exception details go to the client.

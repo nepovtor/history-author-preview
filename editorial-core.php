@@ -69,7 +69,7 @@ function editorial_remove_author(PDO|HistoryEditorialRepository $storage,int $up
         return 'Доступ предыдущего автора отключён. Старые приглашения недействительны.'.($archived?' Его ответы сохранены: /archive.':' Сохранённых ответов не было.');
     });
 }
-function editorial_handle(PDO $db,array $cfg,array $update,callable $send,?callable $publicationFactory=null,?callable $readPublicationUpload=null):void {
+function editorial_handle(PDO $db,array $cfg,array $update,callable $send,?callable $publicationFactory=null,?callable $readPublicationUpload=null,?callable $issueAdminCode=null):void {
     $m=$update['message']??[];
     $uid=$m['from']['id']??null;
     if(!is_int($uid)||$uid<1||($m['chat']['type']??'')!=='private'||($m['chat']['id']??null)!==$uid||($m['from']['is_bot']??false))return;
@@ -81,8 +81,16 @@ function editorial_handle(PDO $db,array $cfg,array $update,callable $send,?calla
             'link_preview_options'=>['is_disabled'=>true]]);
     };
     $repo=new HistoryEditorialRepository($db);
-    $questions=editorial_bank($repo);
     $role=$repo->role($uid);
+    if(preg_match('/\A\/start admin_([a-f0-9]{48})\z/',$txt,$login)){
+        if($role!=='owner'||$issueAdminCode===null)return;
+        $code=$issueAdminCode($uid,$login[1]);
+        $notice($uid,$code===null
+            ?'Запрос на вход не найден или истёк. Начни заново со страницы редакции HIStory.'
+            :"Код входа в редакцию HIStory: ".$code."\n\nВведи его только в той вкладке HIStory, где ты сам начал вход. Никому не пересылай код. Если вход не запрашивал, ничего не делай.",true);
+        return;
+    }
+    $questions=editorial_bank($repo);
     $owner=$repo->user('owner');
     if(!$role&&preg_match('/\A\/start (owner|author)_([A-Za-z0-9_-]{32})\z/',$txt,$key)){
         $claimed=$repo->atomic(function()use($repo,$cfg,$uid,$key){
