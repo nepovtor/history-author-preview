@@ -1,12 +1,16 @@
 import {mountImageEditor} from './image-editor.js';
 
 const root = document.querySelector('#admin-app');
-const tabs = [
-  ['chapters', 'Главы и части', 'book'],
-  ['traffic', 'Посещаемость', 'graph'],
-  ['donations', 'Донаты', 'heart'],
-  ['ideas', 'Идеи', 'spark'],
-];
+const owner = root?.dataset.adminRole === 'owner';
+function tabs(){
+  return [
+    ['chapters','Главы и части','book'],
+    ...(state.grants.visits?[['traffic','Посещаемость','graph']]:[]),
+    ...(state.grants.donations?[['donations','Донаты','heart']]:[]),
+    ['ideas','Идеи','spark'],
+    ...(owner?[['permissions','Доступ автора','lock']]:[]),
+  ];
+}
 const svgPaths = {
   book:'M3 4h5a4 4 0 0 1 4 4v12a4 4 0 0 0-4-4H3z M21 4h-5a4 4 0 0 0-4 4v12a4 4 0 0 1 4-4h5z',
   graph:'M3 3v18h18 M6 15l5-5 4 3 5-8', heart:'M20 5a4.7 4.7 0 0 0-7 0l-1 1-1-1a4.7 4.7 0 0 0-7 7l8 8 8-8a4.7 4.7 0 0 0 0-7Z',
@@ -40,7 +44,7 @@ function number(y) {return String(y).padStart(2,'0');}
 const fmt = new Intl.NumberFormat('ru-RU');
 const routeUrl = new URL(location.href); routeUrl.search=''; routeUrl.hash='';
 const state = {
-  pack:null, csrf:'', version:null, module:null, tab:'chapters', chapterId:null, partId:null, view:'edit', mode:'part', scene:0,
+  pack:null, grants:{}, csrf:'', version:null, module:null, tab:'chapters', chapterId:null, partId:null, view:'edit', mode:'part', scene:0,
   changed:false, changeCount:0, busy:false, enabled:false, published:new Set(), open:new Set(), notice:null, renderVersion:0, report:null, releases:null,
 };
 let page, nav, notice, save, signal, editor, preview;
@@ -76,11 +80,12 @@ function setNotice(text, error=false) {
   notice.setAttribute('role',error?'alert':'status');
 }
 function refreshSave() {
-  save.disabled=!state.changed||state.busy||!state.pack;
-  signal.textContent=state.busy?'Сохраняем…':state.changed?'Есть несохранённые правки':'Личный доступ';
+  save.disabled=!state.grants.edit||!state.changed||state.busy||!state.pack;
+  signal.textContent=state.busy?'Сохраняем…':state.changed?'Есть несохранённые правки':owner?'Владелец':'Автор';
   signal.dataset.pending=String(state.changed);
 }
 function didChange(render=true) {
+  if(!state.grants.edit)return;
   state.changed=true;state.changeCount++;refreshSave();
   if(render && state.tab==='chapters')refreshPreview();
 }
@@ -97,6 +102,7 @@ function selectChapter(chapter, mode='part') {
   if(chapter)state.open.add(chapter.id);
 }
 function showTab(tab, hash=true) {
+  if(!tabs().some(t=>t[0]===tab))return;
   state.tab=tab;state.notice=null;
   if(hash)history.replaceState(null,'','#'+tab);
   renderPage();
@@ -105,7 +111,7 @@ function shell() {
   root.replaceChildren();
   const brand=append(node('div','adm-brand'),append(node('div','adm-emblem'),icon('spark')),append(node('div','adm-brand-type'),node('strong','adm-wordmark','HIStory'),node('span','adm-brand-label','Редакция')));
   save=btn('Сохранить черновик',saveDraft,{className:'adm-button adm-primary',icon:'save',disabled:true});
-  signal=node('span','adm-signal','Личный доступ');
+  signal=node('span','adm-signal',owner?'Владелец':'Автор');
   const oldHead=document.querySelector('.admin-topbar');
   const logout=oldHead?.querySelector('form');
   const actions=append(node('div','adm-header-actions'),signal,save);
@@ -113,14 +119,18 @@ function shell() {
   root.removeAttribute('aria-live');
   const head=append(node('header','adm-masthead'),append(node('div','adm-header-inner'),brand,actions));
   nav=node('nav','adm-nav');nav.setAttribute('aria-label','Разделы редакции');
-  for(const [id,label,pict] of tabs){
+  fillNav();
+  notice=node('div','adm-notice');notice.hidden=true;notice.setAttribute('aria-live','polite');
+  page=node('div','adm-page');
+  root.append(head,append(node('div','adm-nav-band'),nav),notice,page);
+}
+function fillNav(){
+  nav.replaceChildren();
+  for(const [id,label,pict] of tabs()){
     const a=append(node('a','adm-nav-link'),icon(pict),node('span','',label));a.href='#'+id;
     a.dataset.tab=id;a.addEventListener('click',e=>{e.preventDefault();showTab(id);page.querySelector('h1')?.focus();});
     nav.append(a);
   }
-  notice=node('div','adm-notice');notice.hidden=true;notice.setAttribute('aria-live','polite');
-  page=node('div','adm-page');
-  root.append(head,append(node('div','adm-nav-band'),nav),notice,page);
 }
 function heading(kicker, title, desc) {
   const h=node('h1','adm-heading',title);h.tabIndex=-1;
@@ -139,6 +149,7 @@ function renderPage() {
   }
   if(state.tab==='chapters'){renderChapters();return;}
   if(state.tab==='ideas'){renderIdeas();return;}
+  if(state.tab==='permissions'&&owner){renderPermissions(mark);return;}
   renderReports(mark);
 }
 function inputField(label,value,change,options={}) {
@@ -210,10 +221,10 @@ function buildCatalog() {
     group.append(append(node('summary','adm-chapter-name'),node('span','adm-chapter-index',number(ch.number)),node('span','adm-chapter-title',ch.title||'Без названия'),icon('chevron')));
     group.append(btn('О главе',()=>{state.chapterId=ch.id;state.partId=ch.parts[0]?.id||null;state.mode='chapter';state.scene=0;state.view='edit';renderChapters(true);},{className:'adm-chapter-settings'}));
     for(const c of ch.parts)group.append(partChoice(ch,c));
-    if(ch===chapters.at(-1))group.append(btn('Добавить часть',()=>insertPart(ch),{className:'adm-button adm-minimal adm-chapter-add',icon:'plus'}));
+    if(state.grants.edit&&ch===chapters.at(-1))group.append(btn('Добавить часть',()=>insertPart(ch),{className:'adm-button adm-minimal adm-chapter-add',icon:'plus'}));
     side.append(group);
   }
-  side.append(btn('Новая глава',insertChapter,{className:'adm-button adm-quiet adm-new-chapter',icon:'plus'}),node('p','adm-help adm-catalog-note','Новые части добавляются в последнюю главу. Ссылки на уже опубликованные части не меняются.'));
+  if(state.grants.edit)side.append(btn('Новая глава',insertChapter,{className:'adm-button adm-quiet adm-new-chapter',icon:'plus'}),node('p','adm-help adm-catalog-note','Новые части добавляются в последнюю главу. Ссылки на уже опубликованные части не меняются.'));
   return side;
 }
 function sectionTitle(n,title,note) {
@@ -329,7 +340,7 @@ function renderChapters(refresh=false) {
   const {chapter,part,catalog}=selected();
   editor=node('section','adm-editor');
   preview=node('aside','adm-preview');preview.setAttribute('aria-label','Предпросмотр читалки');
-  grid.append(buildCatalog(),editor,preview);page.append(grid,publication());
+  grid.append(buildCatalog(),editor,preview);page.append(grid);if(state.grants.publish)page.append(publication());
   if(chapter) {
     const label=state.mode==='chapter'?'Глава '+chapter.number:catalog?'Глава '+chapter.number+' · Часть '+(chapter.parts.indexOf(catalog)+1):'Глава '+chapter.number;
     const title=state.mode==='chapter'?chapter.title:part?.title;
@@ -340,8 +351,13 @@ function renderChapters(refresh=false) {
     else if(part)editPart(chapter,catalog,part);
     else editor.append(node('p','adm-empty','У этой главы пока нет части. Добавьте её в оглавлении.'));
   } else editor.append(node('p','adm-empty','Создайте главу, чтобы начать редактирование.'));
+  if(!state.grants.edit){
+    editor.prepend(node('p','adm-help adm-readonly','Только просмотр. Владелец может включить редактирование.'));
+    for(const control of editor.querySelectorAll('input,textarea'))control.readOnly=true;
+    for(const button of editor.querySelectorAll('button'))button.disabled=true;
+  }
   const mode=node('div','adm-mobile-switch');mode.setAttribute('aria-label','Режим просмотра');
-  for(const [id,t] of [['edit','Редактор'],['preview','Как в читалке']]) {
+  for(const [id,t] of [['edit',state.grants.edit?'Редактор':'Текст'],['preview','Как в читалке']]) {
     const b=btn(t,()=>{state.view=id;renderChapters(true);},{className:'adm-button adm-toggle'});
     b.setAttribute('aria-pressed',String(state.view===id));mode.append(b);
   }
@@ -419,7 +435,9 @@ const errors={
   invalid_pack:'Черновик не прошёл проверку формата. Опубликованная история не изменилась.',
   pack_too_large:'Черновик слишком большой для одного сохранения.',
   publication_disabled:'Публикация не настроена на сервере.',
-  forbidden:'Доступ к этому действию закрыт.',
+  forbidden:'Доступ к этому действию закрыт. Обновите страницу, чтобы увидеть текущие права.',
+  invalid_permissions:'Не удалось прочитать выбранные права. Обновите страницу и повторите.',
+  permissions_changed:'Права уже изменили в другом окне. Обновите список перед сохранением.',
   unauthorized:'Сеанс закончился. Войдите заново.',
   invalid_draft:'Проверка черновика не прошла. Убедитесь, что заполнены данные и все изображения доступны.',
   operation_failed:'Сервер не смог выполнить действие. Проверьте, доступны ли все кадры и настроен ли выпуск.',
@@ -428,7 +446,7 @@ const errors={
 };
 function errorText(e) {return errors[e.message] || (/^[a-z_]+$/.test(e.message)?'Сервер не смог выполнить действие. Опубликованная история не изменилась.':e.message);}
 async function saveDraft(){
-  if(!state.changed||state.busy)return;
+  if(!state.grants.edit||!state.changed||state.busy)return;
   const {pack,problem}=validPack();if(problem){setNotice(problem,true);notice.scrollIntoView({block:'nearest'});return;}
   const counter=state.changeCount;state.busy=true;refreshSave();
   try{
@@ -483,7 +501,7 @@ function publication(isOpen=false){
     if(state.changed)panel.append(node('p','adm-help','Чтобы проверить изменения, сначала сохраните черновик.'));
     if(!releases) {panel.append(node('p','adm-help','Загружаем список выпусков…'));return;}
     const known=Array.isArray(releases.versions)?releases.versions:[];
-    if(!known.some(v=>v.version==='baseline')){
+    if(owner&&!known.some(v=>v.version==='baseline')){
       panel.append(btn('Зафиксировать исходную версию',async()=>{
         if(await confirmAction('Сохранить исходную версию?','Текущая исходная версия будет доступна как отдельный выпуск. Это действие не публикует черновик.','Зафиксировать'))
           await execute('baseline',{confirm:true},'Исходная версия зафиксирована.');
@@ -503,7 +521,7 @@ function publication(isOpen=false){
         if(await confirmAction('Заменить текущую версию читалки?','Выпуск «'+row.version+'» станет доступен читателям. Несохранённые и более поздние правки в него не войдут.','Опубликовать'))
           await execute('publish',{release:row.version,digest,confirm:true},'Выпуск опубликован.');
       },{className:'adm-button adm-primary'}));
-      if(!state.releasing&&!active&&row.state==='published')item.append(btn('Вернуть этот выпуск',async()=>{
+      if(state.grants.rollback&&!state.releasing&&!active&&row.state==='published')item.append(btn('Вернуть этот выпуск',async()=>{
         if(await confirmAction('Вернуть выпуск «'+row.version+'»?','Он станет текущей версией для читателей. Черновик не изменится.','Вернуть выпуск'))
           await execute('rollback',{release:row.version,digest,confirm:true},'Версия читалки восстановлена.');
       }));
@@ -564,13 +582,47 @@ function renderIdeas(){
   ])prompts.append(append(node('div','adm-prompt'),node('h3','',a),node('p','',b)));
   layout.append(notes,prompts);page.append(layout);
 }
+const authorGrantLabels=[
+  ['access','Вход через редакционного бота','Если выключить, автор потеряет доступ ко всей админке.'],
+  ['edit','Главы, части и изображения','Создавать и редактировать черновики, загружать кадры.'],
+  ['publish','Публикация','Проверять, утверждать и выпускать сохранённые версии.'],
+  ['rollback','Возврат к прошлому выпуску','Работает только вместе с правом публикации.'],
+  ['visits','Посещаемость','Просматривать обезличенную сводку визитов и просмотров.'],
+  ['donations','Донаты','Просматривать сводку и последние поступления Telegram Stars.'],
+];
+async function renderPermissions(mark){
+  page.append(heading('Только для владельца','Доступ автора','Права действуют для автора, подключённого в редакционном боте.'));
+  const panel=append(node('section','adm-report adm-permissions'),node('p','adm-help','Загружаем права…'));
+  page.append(panel);
+  let policy;
+  try{policy=await request('permissions');}
+  catch(e){if(mark===state.renderVersion)panel.replaceChildren(node('p','adm-help',errorText(e)),btn('Повторить',renderPage));return;}
+  if(mark!==state.renderVersion)return;
+  const form=node('form','adm-permissions-form');
+  const inputs=new Map();
+  for(const [key,label,detail] of authorGrantLabels){
+    const input=node('input','');input.type='checkbox';input.checked=policy.grants[key]===true;inputs.set(key,input);
+    form.append(append(node('label','adm-permission-row'),input,append(node('span',''),node('strong','',label),node('small','adm-help',detail))));
+  }
+  const submit=node('button','adm-button adm-primary','Сохранить права');submit.type='submit';form.append(submit);
+  form.addEventListener('submit',async event=>{
+    event.preventDefault();submit.disabled=true;
+    const grants=Object.fromEntries(Array.from(inputs,([key,input])=>[key,input.checked]));
+    try{
+      policy=await request('permissions_save',{version:policy.version,grants});
+      if(mark===state.renderVersion)setNotice('Права сохранены. Сервер применит их при следующем действии автора.');
+    }catch(e){if(mark===state.renderVersion)setNotice(errorText(e),true);}
+    finally{submit.disabled=false;}
+  });
+  panel.replaceChildren(form);
+}
 async function renderReports(mark){
   const isVisits=state.tab==='traffic';
   page.append(heading('Сводка редакции',isVisits?'Посещаемость':'Донаты',isVisits?'Анонимные визиты и просмотры только в тех вкладках, где читатели согласились на аналитику.':'Сводка по полученным Telegram Stars. Без имён и платёжных сведений.'));
   const surface=node('section','adm-report');page.append(surface);
   surface.append(node('p','adm-empty','Загружаем сводку…'));
   let result;
-  try{result=await request('reporting');}
+  try{result=await request(isVisits?'visits':'donations');}
   catch(e){if(mark===state.renderVersion)surface.replaceChildren(node('p','adm-empty',errorText(e)),btn('Повторить',renderPage));return;}
   if(mark!==state.renderVersion)return;
   const data=isVisits?result.visits:result.donations;
@@ -614,7 +666,7 @@ async function renderReports(mark){
 }
 async function start(){
   if(!root)return;
-  const chosen=location.hash.slice(1);if(tabs.some(t=>t[0]===chosen))state.tab=chosen;
+  const chosen=location.hash.slice(1);
   shell();renderPage();
   window.addEventListener('beforeunload',e=>{if(state.changed){e.preventDefault();e.returnValue='';}});
   try{
@@ -622,6 +674,10 @@ async function start(){
     const pack=initial.pack;
     if(!pack?.index?.chapters||!pack.editions||!pack.compatibility||typeof initial.csrf!=='string')throw Error('Сервер не отдал черновик.');
     state.pack=pack;state.version=initial.version;state.csrf=initial.csrf;state.enabled=initial.publicationEnabled===true;
+    state.grants=initial.grants||{};
+    if(tabs().some(t=>t[0]===chosen))state.tab=chosen;
+    else if(chosen)history.replaceState(null,'','#chapters');
+    fillNav();
     for(const chapter of pack.index.chapters){
       for(const c of chapter.parts)state.published.add(c.id);
       for(const p of pack.editions[chapter.file]?.parts||[])p.frames={...(p.frames||{})};

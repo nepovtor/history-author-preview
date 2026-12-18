@@ -8,15 +8,12 @@ require __DIR__.'/../../admin/server.php';
 require __DIR__.'/../../editorial-core.php';
 $admin=history_admin_config();
 if(($admin['allow_loopback_http']??false)!==true)exit(1);
-$db=editorial_db(':memory:');
-$repo=new HistoryEditorialRepository($db);
-$repo->addRole('owner',101);
-$repo->addRole('author',103);
+$db=editorial_db($admin['telegram_login']['editorial_db']);
 $uid=(int)$argv[1];
 $update=['update_id'=>1,'message'=>['from'=>['id'=>$uid,'is_bot'=>($argv[4]??'')==='bot'],
     'chat'=>['id'=>$uid,'type'=>$argv[2]],'text'=>'/start admin_'.$argv[3]]];
 editorial_handle($db,[],$update,static function($method,$data){
-    if($method!=='sendMessage'||$data['protect_content']!==true||$data['chat_id']!==101)
+    if($method!=='sendMessage'||$data['protect_content']!==true||!in_array($data['chat_id'],[101,103],true))
         throw new RuntimeException('Unexpected fixture destination');
     if(preg_match('/Код входа в редакцию HIStory: ([0-9]{8})/u',$data['text'],$m))echo $m[1];
-},null,null,static fn(int $id,string $challenge):?string=>history_admin_tg_issue($admin,$id,$challenge));
+},null,null,static fn(int $id,string $role,string $challenge):?string=>history_admin_tg_issue($admin,$id,$role,$challenge));

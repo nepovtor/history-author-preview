@@ -231,3 +231,10 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
 
 .admin-login hr{border:0;border-top:1px solid var(--adm-rule);margin:20px 0}
 .admin-login .admin-telegram-link{display:inline-flex;align-items:center;min-height:44px;padding:0 12px;color:var(--adm-pine);border:1px solid var(--adm-rule-dark);border-radius:4px;font-weight:650}
+
+.adm-permission-row{display:flex;align-items:flex-start;gap:12px;padding:12px 0;border-bottom:1px solid var(--adm-rule);cursor:pointer}
+.adm-permission-row input{width:20px;height:20px;margin:1px 0 0;flex:none;accent-color:var(--adm-pine)}
+.adm-permission-row strong,.adm-permission-row small{display:block}
+.adm-permissions-form>button{margin-top:18px}
+.adm-readonly{padding:14px}
+@media(max-width:720px){.adm-nav:has(.adm-nav-link:nth-child(5)){flex-wrap:wrap;column-gap:12px;justify-content:flex-start}}

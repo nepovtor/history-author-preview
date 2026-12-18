@@ -16,15 +16,17 @@ async function main(){
  const password='local-fixture-fallback-2026';
  const env={...process.env,HISTORY_ADMIN_CONFIG:config};
  const exec=(...args)=>execFileSync(php,args,{env,encoding:'utf8'});
- const settings={enabled:true,owner_id:101,key:randomBytes(32).toString('hex')};
- const write=async telegram_login=>fs.writeFile(config,JSON.stringify({
+ const settings={enabled:true,owner_id:101,key:randomBytes(32).toString('hex'),editorial_db:path.join(temp,'editorial.sqlite3')};
+ const write=async (telegram_login,extra={})=>fs.writeFile(config,JSON.stringify({
   enabled:true,private_root:temp,allow_loopback_http:true,telegram_login,
-  password_hash:hash
+  password_hash:hash,...extra
  }),{mode:0o600});
  const hash=exec('-r','echo password_hash($argv[1],PASSWORD_DEFAULT);',password);
- let browser,server;
+ let browser,server,publishingServer;
  try{
   await write(settings);
+  const roles=path.join(root,'editorial-repository.php');
+  exec('-r','umask(0077); require $argv[1]; $r=new HistoryEditorialRepository(HistoryEditorialRepository::connect($argv[2])); $r->addRole("owner",101); $r->addRole("author",103);',roles,settings.editorial_db);
   const sock=http.createServer();
   await new Promise(resolve=>sock.listen(0,'127.0.0.1',resolve));
   const address='127.0.0.1:'+sock.address().port;
@@ -50,7 +52,7 @@ async function main(){
   assert(match,'opens the existing private editorial bot');
   const nonce=match[1];
   const issue=(id,type,extra='user',challenge=nonce)=>exec(path.join(__dirname,'telegram-login-fixture.php'),String(id),type,challenge,extra);
-  assert.equal(issue(103,'private'),'','author cannot issue a code');
+  assert.equal(issue(103,'private'),'','author cannot issue a code without author access enabled');
   assert.equal(issue(999,'private'),'','outsider cannot issue a code');
   assert.equal(issue(101,'group'),'','group cannot issue a code');
   assert.equal(issue(101,'private','bot'),'','bot sender cannot issue a code');
@@ -96,13 +98,117 @@ async function main(){
   const expired=await open();await button(expired).click();
   const old=new URL(await expired.locator('a.admin-telegram-link').getAttribute('href')).searchParams.get('start').slice(6);
   assert.match(issue(101,'private','user',old),/^\d{8}$/);
-  exec('-r','(new PDO("sqlite:".$argv[1]))->exec("UPDATE challenges SET expires=0");',path.join(temp,'telegram-login.sqlite3'));
+  exec('-r','(new PDO("sqlite:".$argv[1]))->exec("UPDATE challenges_v2 SET expires=0");',path.join(temp,'telegram-login.sqlite3'));
   assert.equal(issue(101,'private','user',old),'','expired request cannot issue code');
   assert.equal((await post(expired,'telegram_finish',await readCSRF(expired),{code:'00000000'})).status(),410);
-  console.log('PASS editor Telegram login, roles, same-browser code, replay, expiry, retry cap, session rotation/revocation, password fallback (restricted PHP)');
+  await write({...settings,author_enabled:true});
+  const authTab=await open();await button(authTab).click();
+  const authRequest=new URL(await authTab.locator('a.admin-telegram-link').getAttribute('href')).searchParams.get('start').slice(6);
+  assert.equal(issue(999,'private','user',authRequest),'','author access does not grant access to outsiders');
+  const authCode=issue(103,'private','user',authRequest);
+  assert.match(authCode,/^\d{8}$/,'active author receives a code');
+  assert.equal(issue(101,'private','user',authRequest),'','only one role can claim a challenge');
+  await authTab.getByLabel('Код из Telegram').fill(authCode);
+  await authTab.getByRole('button',{name:'Подтвердить вход',exact:true}).click();
+  await authTab.getByRole('heading',{name:'Главы и части',exact:true}).waitFor();
+  assert.equal(await authTab.getByRole('link',{name:'Донаты',exact:true}).count(),0);
+  assert.equal(await authTab.getByRole('link',{name:'Посещаемость',exact:true}).count(),0);
+  assert.equal(await authTab.locator('.adm-publication').count(),1,'author can see release area');
+  assert.equal(await authTab.getByRole('link',{name:'Доступ автора',exact:true}).count(),0);
+  const authorState=await (await authTab.request.get(url+'?api=state')).json();
+  assert.equal(authorState.role,'author');
+  assert.equal(authorState.publicationEnabled,false);
+  assert.equal(authorState.grants.publish,true,'publish is granted by default');
+  for(const name of ['reporting','report','stats','visits','donations','permissions'])
+   assert.equal((await authTab.request.get(url+'?api='+name)).status(),403,name+' is not granted');
+  for(const action of ['baseline','permissions_save','rollback'])
+   assert.equal((await authTab.request.post(url,{data:{action,csrf:authorState.csrf,confirm:true}})).status(),403,action+' is not granted');
+  const restricted=await authTab.request.get(url+'?api=releases');
+  assert.equal((await restricted.json()).error,'publication_disabled','no bypass of restricted PHP on author route');
+  const edited=structuredClone(authorState.pack);
+  const excerpt='Новый черновик, опубликованный автором в изолированном тесте.';
+  edited.editions['chapter-2.json'].parts[0].text[0]=excerpt;
+  const saved=await authTab.request.post(url,{data:{action:'save',csrf:authorState.csrf,version:authorState.version,pack:edited}});
+  const {version:savedVersion}=await saved.json();
+  assert.equal(saved.status(),200,'author can save a valid draft');
+  const art=await authTab.request.post(url,{multipart:{action:'upload',csrf:authorState.csrf,image:{name:'image.webp',mimeType:'image/webp',buffer:await fs.readFile(path.join(root,'assets','ch2-29-02.webp'))}}});
+  assert.equal(art.status(),200,'author can update draft frames');
+  const ownerState=await (await login.request.get(url+'?api=state')).json();
+  assert.equal(ownerState.role,'owner','backup password still grants owner role');
+  assert((await login.request.get(url+'?api=reporting')).ok(),'owner retains reporting');
+  const policy=await (await login.request.get(url+'?api=permissions')).json();
+  await login.reload();
+  await login.getByRole('link',{name:'Доступ автора',exact:true}).click();
+  await login.getByRole('checkbox',{name:/Главы, части/}).uncheck();
+  await login.getByRole('checkbox',{name:/Посещаемость/}).check();
+  await login.getByRole('button',{name:'Сохранить права',exact:true}).click();
+  await login.getByText(/Права сохранены/).waitFor();
+  const control=async(grants,revision)=>{
+   return login.request.post(url,{data:{action:'permissions_save',csrf:ownerState.csrf,version:revision,grants}});
+  };
+  assert.equal((await control(policy.grants,policy.version)).status(),409,'owner cannot overwrite changed policy from stale page');
+  const denied=await authTab.request.post(url,{data:{action:'save',csrf:authorState.csrf,version:savedVersion,pack:edited}});
+  assert.equal(denied.status(),403,'removing edit is enforced in a previously open tab');
+  assert((await authTab.request.get(url+'?api=visits')).ok(),'author sees granted source');
+  assert.equal((await authTab.request.get(url+'?api=donations')).status(),403,'one report grant never exposes the other');
+  const visitReport=await (await authTab.request.get(url+'?api=visits')).json();
+  assert.deepEqual(Object.keys(visitReport),['visits']);
+  const pubTarget=path.join(temp,'published');
+  const work=path.join(temp,'publication');
+  await fs.mkdir(pubTarget,{mode:0o755});
+  await fs.mkdir(work,{mode:0o700});
+  await write({...settings,author_enabled:true},{node:process.execPath,publication:{
+    enabled:true,owner_id:'101',private_root:work,target_root:pubTarget,node:process.execPath
+  }});
+  const sock2=http.createServer();
+  await new Promise(resolve=>sock2.listen(0,'127.0.0.1',resolve));
+  const address2='127.0.0.1:'+sock2.address().port;
+  await new Promise(resolve=>sock2.close(resolve));
+  publishingServer=spawn(php,['-S',address2,'-t',root],{env,stdio:'ignore'});
+  const publishingUrl='http://'+address2+'/history-admin.php';
+  for(let i=0;;i++){try{await fetch(publishingUrl);break;}catch(e){if(i>=70)throw e;await delay(60);}}
+  const publishPost=(p,csrf,action,payload)=>p.request.post(publishingUrl,{data:{csrf,action,...payload}});
+  const ownerRelease=(action,payload)=>publishPost(login,ownerState.csrf,action,payload);
+  const authorRelease=(action,payload)=>publishPost(authTab,authorState.csrf,action,payload);
+  const result=async response=>{
+    assert(response.ok(),await response.text());return response.json();
+  };
+  await result(await ownerRelease('baseline',{confirm:true}));
+  const base=await result(await ownerRelease('review',{release:'baseline',version:savedVersion}));
+  const baseArgs={release:'baseline',digest:base.digest,confirm:true};
+  await result(await ownerRelease('approve',baseArgs));
+  await result(await ownerRelease('publish',baseArgs));
+  const candidate=await result(await authorRelease('review',{release:'author-test',version:savedVersion}));
+  assert.equal(candidate.state,'previewed');
+  const releaseArgs={release:'author-test',digest:candidate.digest,confirm:true};
+  assert.equal((await authorRelease('publish',{...releaseArgs,confirm:false})).status(),422,'publish still requires explicit confirmation');
+  await result(await authorRelease('approve',releaseArgs));
+  assert(!(await fs.readFile(path.join(pubTarget,'current','content','chapter-2.json'),'utf8')).includes(excerpt),'approval does not publish');
+  assert.equal((await result(await authorRelease('publish',releaseArgs))).state,'published');
+  assert((await fs.readFile(path.join(pubTarget,'current','content','chapter-2.json'),'utf8')).includes(excerpt),'author can publish the approved release on a capable host');
+  assert.equal((await authorRelease('rollback',baseArgs)).status(),403,'author cannot roll back without an extra grant');
+  const latest=await (await login.request.get(url+'?api=permissions')).json();
+  const stopped=await result(await control({...latest.grants,publish:false},latest.version));
+  assert.equal((await authorRelease('publish',releaseArgs)).status(),403,'removing publish blocks old sessions');
+  const noAccess=await result(await control({...stopped.grants,access:false},stopped.version));
+  await result(await control({...noAccess.grants,access:true},noAccess.version));
+  assert.equal((await authTab.request.get(url+'?api=state')).status(),401,'re-enabling access does not restore the old session');
+  const back=await open();await button(back).click();
+  const backRequest=new URL(await back.locator('a.admin-telegram-link').getAttribute('href')).searchParams.get('start').slice(6);
+  const backCode=issue(103,'private','user',backRequest);
+  assert.equal((await post(back,'telegram_finish',await readCSRF(back),{code:backCode})).status(),303);
+  const pending=await open();await button(pending).click();
+  const pendingRequest=new URL(await pending.locator('a.admin-telegram-link').getAttribute('href')).searchParams.get('start').slice(6);
+  const pendingCode=issue(103,'private','user',pendingRequest);
+  assert.match(pendingCode,/^\d{8}$/);
+  exec('-r','require $argv[1]; (new HistoryEditorialRepository(HistoryEditorialRepository::connect($argv[2])))->removeRole("author");',roles,settings.editorial_db);
+  assert.equal((await back.request.get(url+'?api=state')).status(),401,'revoking bot author disables an active web session');
+  assert.equal((await post(pending,'telegram_finish',await readCSRF(pending),{code:pendingCode})).status(),410,'revocation invalidates unredeemed code');
+  assert((await login.request.get(url+'?api=state')).ok(),'revoking author does not affect owner');
+  console.log('PASS Telegram login, owner grant controls, report isolation, author publication, restrictions, revocation and password fallback');
  }finally{
   await browser?.close();
-  if(server&&server.exitCode===null)await new Promise(resolve=>{server.once('close',resolve);server.kill();});
+  for(const p of [server,publishingServer])if(p&&p.exitCode===null)await new Promise(resolve=>{p.once('close',resolve);p.kill();});
   await fs.rm(temp,{recursive:true,force:true});
  }
 }

@@ -83,8 +83,8 @@ function editorial_handle(PDO $db,array $cfg,array $update,callable $send,?calla
     $repo=new HistoryEditorialRepository($db);
     $role=$repo->role($uid);
     if(preg_match('/\A\/start admin_([a-f0-9]{48})\z/',$txt,$login)){
-        if($role!=='owner'||$issueAdminCode===null)return;
-        $code=$issueAdminCode($uid,$login[1]);
+        if(!in_array($role,['owner','author'],true)||$issueAdminCode===null)return;
+        $code=$issueAdminCode($uid,$role,$login[1]);
         $notice($uid,$code===null
             ?'Запрос на вход не найден или истёк. Начни заново со страницы редакции HIStory.'
             :"Код входа в редакцию HIStory: ".$code."\n\nВведи его только в той вкладке HIStory, где ты сам начал вход. Никому не пересылай код. Если вход не запрашивал, ничего не делай.",true);
