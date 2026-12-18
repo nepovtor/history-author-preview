@@ -71,6 +71,15 @@
           "date": "23 ноября 1990 · прибытие",
           "available": true
         }
+      ],
+      "legacyOffline": true,
+      "offlineExtras": [
+        "assets/three-years-v1-f935f026a7.webp",
+        "assets/portrait-4fc27f88b9.webp",
+        "assets/naval-81dcb9891a.webp",
+        "assets/submarine-d60793c680.webp",
+        "assets/cover-v1-737935930f.webp",
+        "assets/uniform-e956d925dc.webp"
       ]
     },
     {
@@ -160,5 +169,12 @@
       "title": "Подводная лодка",
       "caption": "Предоставленная автором фотография. Тип лодки и связь с конкретным этапом службы не установлены."
     }
+  ],
+  "offlineShellArt": [
+    "ui/cover-compact-a8e4d2c0c0.webp",
+    "ui/episode-1-thumb-19b8a5c26e.webp",
+    "ui/episode-2-thumb-9bfd8bc82c.webp",
+    "ui/episode-3-thumb-772b3ac758.webp",
+    "ui/episode-4-thumb-67d5eb5684.webp"
   ]
 }

@@ -23,12 +23,11 @@ const HistoryContent=(()=>{
     let hasBareEnding=false, lastAlias=0;
     for(const entry of array(manifest.chapters,'chapters')){
       const data=object(entry,'chapter');
-      const {id,number,title,range,cover,file,profile,teaser,ending,legacyFilmMigration}=data;
+      const {id,number,title,range,cover,file,profile,teaser,ending,legacyFilmMigration,legacyOffline}=data;
       requireValue(slug(id)&&natural(number)&&string(title)&&string(range)
         &&typeof file==='string'&&/^[a-z0-9-]+\.json$/.test(file)
         &&optional(profile,v=>v==='portrait')&&optional(teaser,v=>typeof v==='string'&&/^[a-z0-9-]+\.html$/.test(v))
-        &&optional(legacyFilmMigration,v=>typeof v==='boolean'),'chapter '+id);
-      art(cover,'chapter cover '+id);
+        &&optional(legacyFilmMigration,v=>typeof v==='boolean')&&optional(legacyOffline,v=>typeof v==='boolean'),'chapter '+id);
       if(ending!==undefined){
         object(ending,'ending');
         requireValue(optional(ending.title,string)&&optional(ending.quote,string)&&optional(ending.bareAlias,v=>typeof v==='boolean'),'ending '+id);
@@ -38,7 +37,14 @@ const HistoryContent=(()=>{
       const edition=object(editions[file],file), entries=array(data.parts,'catalog '+id);
       const declaredParts=array(edition.parts,file+' parts');
       requireValue(entries.length>0&&edition.id===id,'chapter catalog '+id);
-      const chapter={id,number,title,range,cover,profile,teaser,ending,legacyFilmMigration,entries,start:entries[0]?.alias-1,total:entries.length,indices:[]};
+      const chapter={id,number,title,range,cover,profile,teaser,ending,legacyFilmMigration,entries,start:entries[0]?.alias-1,total:entries.length,indices:[],legacyOffline,offlineAssets:new Set()};
+      const offlineArt=(path,label)=>{
+        art(path,label);
+        chapter.offlineAssets.add(path);
+      };
+      offlineArt(cover,'chapter cover '+id);
+      for(const path of data.offlineExtras===undefined?[]:array(data.offlineExtras,'offline extras'))offlineArt(path,'offline extra '+id);
+      requireValue(!chapter.legacyOffline||!chapters.some(c=>c.legacyOffline),'multiple legacy offline chapters');
       chapters.push(chapter);
       addKey(chapterByKey,id,chapter,'chapter id');
       addKey(chapterByKey,String(number),chapter,'chapter number');
@@ -61,8 +67,8 @@ const HistoryContent=(()=>{
         if(!available)continue;
         declared.delete(partId);
         requireValue(string(part.title)&&string(part.date)&&string(part.place)&&optional(part.clarification,string)&&optional(part.diaryText,string),partId);
-        if(part.image!==undefined)art(part.image,'image '+partId);
-        if(part.thumbnail!==undefined)art(part.thumbnail,'thumbnail '+partId);
+        if(part.image!==undefined)offlineArt(part.image,'image '+partId);
+        if(part.thumbnail!==undefined)offlineArt(part.thumbnail,'thumbnail '+partId);
         const paragraphs=array(part.text,partId+' text');
         requireValue(paragraphs.length>0&&paragraphs.every(string),partId+' text');
         const starts=part.filmStarts===undefined?paragraphs.map((_,n)=>n):array(part.filmStarts,partId+' filmStarts');
@@ -71,12 +77,12 @@ const HistoryContent=(()=>{
         for(const [key,frame] of Object.entries(object(part.frames,partId+' frames'))){
           object(frame,partId+' frame '+key);
           requireValue(starts.some(n=>String(n)===key)&&string(frame.alt)&&optional(frame.title,string)&&optional(frame.focalY,percent)&&optional(frame.mobilePosition,v=>Array.isArray(v)&&v.length===2&&v.every(percent)),partId+' frame '+key);
-          art(frame.src,partId+' frame source');
+          offlineArt(frame.src,partId+' frame source');
         }
         for(const rule of part.filmArt===undefined?[]:array(part.filmArt,partId+' filmArt')){
           object(rule,partId+' filmArt');
           requireValue(starts.includes(rule.from)&&string(rule.alt)&&optional(rule.style,v=>v==='sparring'),partId+' art rule');
-          art(rule.src,partId+' fallback image');
+          offlineArt(rule.src,partId+' fallback image');
         }
         if(part.readerFigure!==undefined){
           const {after,alt,caption,style}=object(part.readerFigure,partId+' readerFigure');
@@ -107,6 +113,7 @@ const HistoryContent=(()=>{
       const choice=object(entry,'choice'), owner=partByKey.get(choice.part);
       requireValue(Boolean(owner&&parts[owner.index])&&routeName(choice.route)&&['nextLabel','title','alt','copy','label','returnLabel'].every(k=>string(choice[k])),'choice '+choice.route);
       art(choice.image,'choice image');
+      owner.chapter.offlineAssets.add(choice.image);
       addKey(nextChoices,owner.index,choice,'multiple choices for part');
       for(const alias of [choice.route,...array(choice.aliases,'choice aliases')]){
         requireValue(routeName(alias),'choice alias');
@@ -126,7 +133,12 @@ const HistoryContent=(()=>{
       requireValue(string(item.title)&&string(item.caption),'archive metadata');
       art(item.src,'archive image');
     }
-    return {chapters,chapterByKey,parts,catalog,partByKey,choices,nextChoices,fromChoices,archive,assets};
+    const shellArt=manifest.offlineShellArt===undefined?[]:array(manifest.offlineShellArt,'offline shell art');
+    for(const entry of shellArt){
+      requireValue(typeof entry==='string'&&/^ui\/[a-z0-9-]+-[a-f0-9]{10}\.webp$/.test(entry),'invalid shared offline thumbnail');
+      art(entry,'offline shell art');
+    }
+    return {chapters,chapterByKey,parts,catalog,partByKey,choices,nextChoices,fromChoices,archive,assets,shellArt};
   }
   return {register};
 })();

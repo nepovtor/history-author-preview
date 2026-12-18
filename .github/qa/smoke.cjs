@@ -12,6 +12,8 @@ const {chromium}=require('playwright');
 
 const repo=path.resolve(__dirname,'../..');
 const newest=JSON.parse(require('node:fs').readFileSync(path.join(repo,'offline-assets.json')));
+const firstOffline=newest.chapters.find(chapter=>chapter.legacy);
+const originalScene=firstOffline.assets.find(entry=>entry.path.startsWith('assets/scene-01-')).path;
 const sources=[
   ['December 10 release','5e7da523340cdf1c2d293e611842b047a4558085'],
   ['early offline release','1dcaa5ca5715600923db10315ac88ddad3a5c845']
@@ -61,7 +63,7 @@ const saved=p=>p.waitForFunction(()=>document.querySelector('#offline-status')?.
 async function download(p,url){
   await p.goto(url+'#settings');
   await ready(p);
-  await p.locator('[data-offline-download]').click();
+  await p.locator('#offline-status').locator('..').locator('[data-offline-download]').click();
   await saved(p);
 }
 
@@ -110,8 +112,8 @@ async function responsiveHomeCover(browser){
   const srv=await server(repo);
   const mobile=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:2});
   const desktop=await browser.newContext({viewport:{width:1440,height:900}});
-  const compact=newest.assets.find(url=>url.startsWith('ui/cover-compact-'));
-  const original=newest.assets.find(url=>url.startsWith('assets/cover-v1-'));
+  const compact=newest.shell.find(url=>url.startsWith('ui/cover-compact-'));
+  const original=firstOffline.assets.find(entry=>entry.path.startsWith('assets/cover-v1-')).path;
   const coverInfo=page=>page.locator('.home-art img').evaluate(async img=>{
     await img.decode();
     return {src:new URL(img.currentSrc).pathname,loaded:performance.getEntriesByType('resource')
@@ -206,7 +208,7 @@ async function upgradeSaved(browser,tmp,label,sha){
     srv.use(repo);
     await update(p);
     assert.deepEqual(srv.requests(),[],'an interface-only update must not download artwork again');
-    assert.equal(await p.evaluate(async name=>{const cache=await caches.open(name);const keys=await cache.keys();return keys.filter(x=>new URL(x.url).pathname.startsWith('/assets/')).length;},newest.cache),37);
+    assert.equal(await p.evaluate(async name=>{const scope=(await navigator.serviceWorker.getRegistration()).scope;const cache=await caches.open(name+'@'+encodeURIComponent(scope));const keys=await cache.keys();return keys.filter(x=>new URL(x.url).pathname.startsWith('/assets/')).length;},firstOffline.cache),37);
     await c.setOffline(true);
     const off=await c.newPage();
     await off.goto(srv.url+'#film/1/1');
@@ -224,15 +226,10 @@ async function failedArtworkUpgrade(browser,tmp){
   for(const name of ['app.js','content.js','content','ops','glass.js','index.html','chapter-2.html','manifest.webmanifest','offline-assets.json','offline.js','storage.js','styles.css','sw.js','vendor','icons','assets','ui']){
     await fs.cp(path.join(repo,name),path.join(changed,name),{recursive:true});
   }
-  const original=newest.assets.find(x=>x.startsWith('assets/scene-01-'));
+  const original=originalScene;
   const replacement='assets/scene-01-0123456789.webp';
-  const nextCache='history-chapter-0123456789ab';
-  for(const file of ['offline-assets.json','sw.js','content/chapter-1.json']){
-    const f=path.join(changed,file);
-    let code=(await fs.readFile(f,'utf8')).replaceAll(original,replacement).replaceAll(newest.cache,nextCache);
-    if(file==='sw.js')code=code.replace(/const VERSION="[a-f0-9]+"/,'const VERSION="0123456789ab"');
-    await fs.writeFile(f,code);
-  }
+  const chapter=path.join(changed,'content/chapter-1.json');
+  await fs.writeFile(chapter,(await fs.readFile(chapter,'utf8')).replaceAll(original,replacement));
   await fs.copyFile(path.join(repo,original),path.join(changed,replacement));
   execFileSync(process.execPath,['ops/refresh-reader.cjs'],{cwd:changed});
   const srv=await server(repo);
@@ -278,7 +275,7 @@ async function showChapters(page,viewport){
 }
 
 async function chapterDirectory(browser){
-  const image=newest.assets.find(x=>x.startsWith('assets/scene-01-'));
+  const image=originalScene;
   // Synthetic parts exercise the reader without needing any unpublished material.
   const parts=Array.from({length:4},(_,i)=>({
     title:'Тест '+(i+1),date:'Ноябрь',place:'Севастополь',image,
@@ -455,7 +452,7 @@ async function contentManifestContracts(browser){
     cover:pack.index.chapters[0].cover,file:ch3,
     parts:[{id:'new-part',alias:13,title:'Новая часть',date:'1 декабря',available:true}]
   });
-  const image=newest.assets.find(x=>x.startsWith('assets/scene-01-'));
+  const image=originalScene;
   pack.editions[ch3]={id:'chapter-three',parts:[{
     id:'new-part',title:'Новая часть',date:'1 декабря',place:'Севастополь',image,
     text:[narrative],frames:{0:{src:image,alt:'Кадр'}}

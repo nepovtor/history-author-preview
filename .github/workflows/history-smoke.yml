@@ -69,3 +69,4 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npx playwright install --with-deps chromium --only-shell
       - run: node smoke.cjs
+      - run: node offline-chapters.cjs
