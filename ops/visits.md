@@ -38,7 +38,7 @@ zero. A new traffic database is initialized by its first accepted view.
    ```
 
 2. Set `HISTORY_VISITS_CONFIG` in the PHP site's environment to the absolute
-   path to this JSON file. Match the exact browser origin including a custom
+   path to this JSON file (permissions 0600 or 0400, no symlink). On managed PHP-FPM hosting that clears environment variables, the reader looks for this fixed private file when the variable is unset: `private_html/history-visits/config.json` next to `public_html`. Match the exact browser origin including a custom
    port, without a trailing slash. The collector does not use the admin or
    Telegram credentials. Keep the default configuration absent or
    `visits_enabled: false` for any host that should not collect.
