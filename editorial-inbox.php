@@ -19,7 +19,14 @@ if(!is_array($update))editorial_end(400);
 umask(0077);
 require __DIR__.'/editorial-core.php';
 try{
+    $publicationCfg=$cfg['publication']??null;
+    $publicationFactory=is_array($publicationCfg)&&($publicationCfg['enabled']??false)===true
+        ?static function()use($publicationCfg){
+            require_once __DIR__.'/editorial-publication.php';
+            return new HistoryPublication($publicationCfg);
+        }:null;
     editorial_handle(editorial_db($private.'/responses.sqlite3'),$cfg,$update,
-        static fn($method,$params)=>editorial_call($cfg['token'],$method,$params));
+        static fn($method,$params)=>editorial_call($cfg['token'],$method,$params),
+        $publicationFactory,static fn(string $fileId,int $limit)=>editorial_publication_download($cfg['token'],$fileId,$limit));
 }catch(Throwable){error_log('HIStory editorial: update failed');editorial_end(503);}
 editorial_end(200);

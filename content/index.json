@@ -1,0 +1,180 @@
+{
+  "version": 1,
+  "chapters": [
+    {
+      "id": "pervye-dni",
+      "number": 1,
+      "title": "Первые дни службы",
+      "range": "Минск · Симферополь · Севастополь",
+      "cover": "ui/cover-compact-a8e4d2c0c0.webp",
+      "file": "chapter-1.json",
+      "legacyFilmMigration": true,
+      "ending": {
+        "bareAlias": true,
+        "title": "Первые дни позади",
+        "quote": "«Жизнь полна приключений. Главное, чтобы приключения хорошо заканчивались»."
+      },
+      "parts": [
+        {
+          "id": "prizyv",
+          "alias": 1,
+          "title": "Призыв",
+          "date": "19 ноября 1990",
+          "available": true
+        },
+        {
+          "id": "simferopol",
+          "alias": 2,
+          "title": "Симферополь",
+          "date": "20 ноября 1990 · ночь",
+          "available": true
+        },
+        {
+          "id": "kazarma",
+          "alias": 3,
+          "title": "Казарма",
+          "date": "21 ноября 1990",
+          "available": true
+        },
+        {
+          "id": "ispytanie",
+          "alias": 4,
+          "title": "Испытание",
+          "date": "21 ноября 1990",
+          "available": true
+        },
+        {
+          "id": "reshenie",
+          "alias": 5,
+          "title": "Решение",
+          "date": "22 ноября 1990",
+          "available": true
+        },
+        {
+          "id": "pereodevanie",
+          "alias": 6,
+          "title": "Переодевание",
+          "date": "22 ноября 1990",
+          "available": true
+        },
+        {
+          "id": "naznachenie",
+          "alias": 7,
+          "title": "Новое назначение",
+          "date": "После решения · ноябрь 1990",
+          "available": true
+        },
+        {
+          "id": "sevastopol",
+          "alias": 8,
+          "title": "Севастополь",
+          "date": "23 ноября 1990 · прибытие",
+          "available": true
+        }
+      ],
+      "legacyOffline": true,
+      "offlineExtras": [
+        "assets/three-years-v1-f935f026a7.webp",
+        "assets/portrait-4fc27f88b9.webp",
+        "assets/naval-81dcb9891a.webp",
+        "assets/submarine-d60793c680.webp",
+        "assets/cover-v1-737935930f.webp",
+        "assets/uniform-e956d925dc.webp"
+      ]
+    },
+    {
+      "id": "sorok-pyat",
+      "number": 2,
+      "title": "Сорок пять секунд",
+      "range": "Севастополь · 26–29 ноября 1990",
+      "cover": "assets/ch2-cover.webp",
+      "file": "chapter-2.json",
+      "profile": "portrait",
+      "teaser": "chapter-2.html",
+      "parts": [
+        {
+          "id": "sorok-pyat-sekund",
+          "alias": 9,
+          "title": "Сорок пять секунд",
+          "date": "26 ноября 1990",
+          "available": true
+        },
+        {
+          "id": "kartoshka",
+          "alias": 10,
+          "title": "Картошка",
+          "date": "27 ноября 1990",
+          "available": true
+        },
+        {
+          "id": "vremya",
+          "alias": 11,
+          "title": "Время",
+          "date": "28 ноября 1990",
+          "available": true
+        },
+        {
+          "id": "dnevalny",
+          "alias": 12,
+          "title": "Дневальный",
+          "date": "29 ноября 1990",
+          "available": true
+        }
+      ]
+    }
+  ],
+  "choices": [
+    {
+      "part": "ispytanie",
+      "route": "interest",
+      "aliases": [
+        "decision"
+      ],
+      "nextLabel": "Выбрать интересующую тему",
+      "title": "Что интересно дальше?",
+      "image": "assets/scene-15-03067b2ee9.webp",
+      "alt": "Автор в глухой защите во втором раунде",
+      "copy": "Выбери, о каком событии узнать сейчас. Все эпизоды первой главы остаются доступны.",
+      "label": "Темы первой главы",
+      "returnLabel": "Все эпизоды первой главы",
+      "options": [
+        {
+          "part": "reshenie",
+          "label": "Что произошло после испытания?"
+        },
+        {
+          "part": "pereodevanie",
+          "label": "История с обменом одежды"
+        },
+        {
+          "part": "naznachenie",
+          "label": "Куда направили служить?"
+        }
+      ]
+    }
+  ],
+  "archive": [
+    {
+      "src": "assets/portrait-4fc27f88b9.webp",
+      "title": "До службы",
+      "caption": "Портрет автора. Личный архив."
+    },
+    {
+      "src": "assets/naval-81dcb9891a.webp",
+      "title": "На флоте",
+      "caption": "Фотография автора в морской форме. Личный архив."
+    },
+    {
+      "src": "assets/submarine-d60793c680.webp",
+      "title": "Подводная лодка",
+      "caption": "Предоставленная автором фотография. Тип лодки и связь с конкретным этапом службы не установлены."
+    }
+  ],
+  "offlineShellArt": [
+    "ui/cover-compact-a8e4d2c0c0.webp",
+    "ui/episode-1-thumb-19b8a5c26e.webp",
+    "ui/episode-2-thumb-9bfd8bc82c.webp",
+    "ui/episode-3-thumb-772b3ac758.webp",
+    "ui/episode-4-thumb-67d5eb5684.webp"
+  ]
+}

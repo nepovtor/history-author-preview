@@ -19,60 +19,49 @@ function legacyFilmParts(text) {
   if(rest) parts.push(rest);
   return parts;
 }
-// Stable, global part offsets preserve old links, notes and reader backups.
-// The second chapter can be previewed a part at a time, never renumbering part 1.
-const secondParts=typeof CHAPTER_TWO!=='undefined'&&Array.isArray(CHAPTER_TWO)?CHAPTER_TWO:[];
-const plannedTitles=['Сорок пять секунд','Картошка','Время','Дневальный'];
-const PARTS=[...STORY,...secondParts];
-const CHAPTERS=[
-  {
-    number:1,title:'Первые дни службы',range:'Минск · Симферополь · Севастополь',
-    cover:'ui/cover-compact-a8e4d2c0c0.webp',start:0,length:STORY.length,total:STORY.length
-  },
-  {
-    number:2,title:'Сорок пять секунд',range:'Севастополь · 26–29 ноября 1990',
-    cover:secondParts[0]?.cover||secondParts[0]?.image||'ui/episode-3-thumb-772b3ac758.webp',
-    planned:plannedTitles,start:STORY.length,length:secondParts.length,total:Math.max(plannedTitles.length,secondParts.length)
+// Do not open the reading store until the complete edition validates.
+const CONTENT=(()=>{
+  try{
+    return HistoryContent.register(JSON.parse(document.getElementById('history-content').textContent));
+  }catch(error){
+    document.getElementById('screen').innerHTML='<section class="page" role="alert"><h1 class="page-heading">Не удалось загрузить главы</h1><p>Заметки и прогресс не изменены. Перезагрузите страницу или откройте полную копию HIStory.</p></section>';
+    throw error;
   }
-];
-function chapterOf(i){return i<STORY.length?CHAPTERS[0]:CHAPTERS[1];}
-function localNumber(i){return i-chapterOf(i).start+1;}
-function partLabel(i){return `Глава ${chapterOf(i).number} · Часть ${localNumber(i)}`;}
-function completedIn(chapter){
-  return state.completed.filter(i=>i>=chapter.start&&i<chapter.start+chapter.length).length;
+})();
+const {parts:PARTS,chapters:CHAPTERS,archive:ARCHIVE}=CONTENT;
+const chapterIndex=key=>CONTENT.chapterByKey.get(key);
+const partIndex=key=>CONTENT.partByKey.get(/^\d+$/.test(key)?String(Number(key)):key)?.index;
+const chapterOf=i=>CONTENT.catalog[i]?.chapter;
+const localNumber=i=>CONTENT.catalog[i].local;
+const partLabel=i=>`Глава ${chapterOf(i).number} · Часть ${localNumber(i)}`;
+const endingLink=c=>c.ending?.bareAlias?'#ending':'#ending/'+c.number;
+function completedIn(chapter){return chapter.indices.filter(i=>state.completed.includes(i)).length;}
+function nextInChapter(i){
+  const indices=chapterOf(i).indices;
+  return indices[indices.indexOf(i)+1];
 }
 function afterPart(i,fullText=false){
-  if(i===3)return '#interest';
-  const chapter=chapterOf(i);
-  if(localNumber(i)<chapter.length)return fullText?chapterLink(i+1):filmLink(i+1,0);
-  if(chapter.length<chapter.total)return '#chapters/'+chapter.number;
-  return chapter.number===1?'#ending':'#ending/'+chapter.number;
+  const choice=CONTENT.nextChoices.get(i);
+  if(choice)return '#'+choice.route;
+  const chapter=chapterOf(i),next=nextInChapter(i);
+  if(next!==undefined)return fullText?chapterLink(next):filmLink(next,0);
+  return chapter.length<chapter.total?'#chapters/'+chapter.number:endingLink(chapter);
 }
 function advanceLabel(i){
-  if(i===3)return 'Выбрать интересующую тему';
+  const choice=CONTENT.nextChoices.get(i);
+  if(choice)return choice.nextLabel;
+  if(nextInChapter(i)!==undefined)return 'Следующая часть';
   const chapter=chapterOf(i);
-  if(localNumber(i)<chapter.length)return 'Следующая часть';
   return chapter.length===chapter.total?'Завершить главу':'К оглавлению';
 }
-const FILM_STARTS=[
-  [0,1,2,3,4],
-  [0,1],
-  [0,1,2,4,6],
-  [0,2,4,6],
-  [0,1,3,4,5],
-  [0],
-  [0,1,2,3,4],
-  [0,1,2],
-  ...secondParts.map(part=>part.text.map((_,n)=>n))
-];
-const FILM_SCENES=PARTS.map((s,i)=>FILM_STARTS[i].map((paragraph,n)=>{
-  const endParagraph=FILM_STARTS[i][n+1]??s.text.length;
+const FILM_SCENES=PARTS.map(s=>s.filmStarts.map((paragraph,n)=>{
+  const endParagraph=s.filmStarts[n+1]??s.text.length;
   return {paragraph,endParagraph,text:s.text.slice(paragraph,endParagraph).join('\n\n')};
 }));
 let storageOK = true,loadWarning='';
 let saved = {};
 try { saved = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch(error) {if(error instanceof SyntaxError)loadWarning='Сохранение повреждено. Восстановите резервную копию в настройках.';else storageOK=false;}
-const validIndex = n => Number.isInteger(n) && n >= 0 && n < PARTS.length;
+const validIndex = n => Number.isInteger(n) && Object.hasOwn(PARTS,n);
 const record = value => value && typeof value === 'object' && !Array.isArray(value);
 function validReadingRoute(value) {
   if(typeof value !== 'string')return false;
@@ -110,7 +99,7 @@ if(Object.keys(saved).length&&saved.filmVersion!==3) {
     if(validIndex(i)&&Number.isInteger(step)) state.filmSteps[i]=sceneForOldStep(i,step);
   }
   const match=location.hash.match(/^#film\/(\d+)\/(\d+)$/);
-  if(match&&validIndex(Number(match[1])-1)&&Number(match[1])<=STORY.length) {
+  if(match&&validIndex(Number(match[1])-1)&&chapterOf(Number(match[1])-1).legacyFilmMigration) {
     const i=Number(match[1])-1;
     history.replaceState(null,'',location.pathname+location.search+`#film/${i+1}/${sceneForOldStep(i,Number(match[2])-1)+1}`);
   }
@@ -153,8 +142,7 @@ function nav(active) {
   }
 }
 function progress(i) { if(state.completed.includes(i)) return 100; return Math.max(Math.round((state.offsets[i]?.ratio||0)*100),Number.isInteger(state.filmSteps[i])?Math.round(state.filmSteps[i]/FILM_SCENES[i].length*100):0); }
-const homeThumbnails={"assets/scene-03-5733dda75a.webp":"ui/episode-1-thumb-19b8a5c26e.webp","assets/scene-06-109b9a2766.webp":"ui/episode-2-thumb-9bfd8bc82c.webp","assets/scene-08-5c9cd25779.webp":"ui/episode-3-thumb-772b3ac758.webp","assets/scene-15-03067b2ee9.webp":"ui/episode-4-thumb-67d5eb5684.webp"};
-function home() { const i=state.current,s=PARTS[i];return `<section class="home"><div class="home-art" aria-hidden="true"><picture><source media="(max-width: 899px)" srcset="ui/cover-compact-a8e4d2c0c0.webp"><img fetchpriority="high" src="assets/cover-v1-737935930f.webp" width="1086" height="1448" alt=""></picture></div><div class="home-copy"><h1 class="wordmark">HIStory<span class="red-star" aria-hidden="true">★</span></h1><p class="home-subtitle">Реальная история<br>службы на флоте</p><a class="primary" href="${readingLink()}"><span class="play-triangle" aria-hidden="true"></span>${state.lastRead?'Продолжить чтение':'Начать читать'}</a></div><a class="continue-card" href="${readingLink()}">${s.image?`<img loading="lazy" decoding="async" fetchpriority="low" src="${homeThumbnails[s.image]||s.image}" alt="">`:`<span class="continue-placeholder" aria-hidden="true">${localNumber(i)}</span>`}<div><small>${partLabel(i)} из ${chapterOf(i).total}</small><strong>${s.title}</strong><div class="progress-row"><div class="progress"><span style="width:${progress(i)}%"></span></div><em>${progress(i)}%</em></div></div>${icon('next')}</a><a class="home-chapters-link" href="#chapters">Главы и части</a></section>`; }
+function home() { const i=state.current,s=PARTS[i];return `<section class="home"><div class="home-art" aria-hidden="true"><picture><source media="(max-width: 899px)" srcset="ui/cover-compact-a8e4d2c0c0.webp"><img fetchpriority="high" src="assets/cover-v1-737935930f.webp" width="1086" height="1448" alt=""></picture></div><div class="home-copy"><h1 class="wordmark">HIStory<span class="red-star" aria-hidden="true">★</span></h1><p class="home-subtitle">Реальная история<br>службы на флоте</p><a class="primary" href="${readingLink()}"><span class="play-triangle" aria-hidden="true"></span>${state.lastRead?'Продолжить чтение':'Начать читать'}</a></div><a class="continue-card" href="${readingLink()}">${s.image?`<img loading="lazy" decoding="async" fetchpriority="low" src="${esc(s.thumbnail||s.image)}" alt="">`:`<span class="continue-placeholder" aria-hidden="true">${localNumber(i)}</span>`}<div><small>${partLabel(i)} из ${chapterOf(i).total}</small><strong>${esc(s.title)}</strong><div class="progress-row"><div class="progress"><span style="width:${progress(i)}%"></span></div><em>${progress(i)}%</em></div></div>${icon('next')}</a><a class="home-chapters-link" href="#chapters">Главы и части</a></section>`; }
 function chapterRows(indices,bookmarks=false){
   return indices.map(i=>{
     const current=state.current===i&&state.lastRead;
@@ -168,16 +156,13 @@ function chapterRows(indices,bookmarks=false){
   }).join('');
 }
 function chapters(requested){
-  const selected=CHAPTERS.find(c=>String(c.number)===requested)?.number;
+  const selected=chapterIndex(requested)?.number;
   return `<section class="page contents"><h1 class="page-heading">Главы и части</h1>
     ${CHAPTERS.map(c=>{
       const open=selected===c.number, id='parts-'+c.number;
-      const available=Array.from({length:c.length},(_,n)=>c.start+n);
-      const pending=(c.planned||[]).slice(c.length,c.total).map((title,index)=>{
-        const n=c.length+index+1;
-        return `<div class="chapter-item upcoming"><span class="chapter-number">${String(n).padStart(2,'0')}</span>
-          <div><strong>${esc(title)}</strong><small>${25+n} ноября 1990 · В работе</small></div></div>`;
-      }).join('');
+      const rows=c.entries.map((entry,n)=>entry.available?chapterRows([entry.alias-1]):
+        `<div class="chapter-item upcoming"><span class="chapter-number">${String(n+1).padStart(2,'0')}</span>
+          <div><strong>${esc(entry.title)}</strong><small>${esc(entry.date)} · В работе</small></div></div>`).join('');
       return `<section class="volume">
         <h2><button class="volume-toggle" id="heading-${c.number}" aria-controls="${id}" aria-expanded="${open}" data-volume="${c.number}">
           <img class="volume-cover" src="${esc(c.cover)}" alt="" width="54" height="72" decoding="async">
@@ -185,9 +170,9 @@ function chapters(requested){
         </button></h2>
         <div id="${id}" role="region" aria-labelledby="heading-${c.number}" ${open?'':'hidden'}>
           <p class="volume-meta">${esc(c.range)}${c.length?`<span>Прочитано: ${completedIn(c)} из ${c.total}</span>`:''}</p>
-          <div class="chapter-list">${chapterRows(available)}${pending}</div>
+          <div class="chapter-list">${rows}</div>
         </div>
-        ${c.number===2&&!c.length?'<a class="volume-teaser" href="chapter-2.html" aria-label="Глава 2 · Смотреть анонс">Смотреть анонс →</a>':''}
+        ${c.teaser&&!c.length?`<a class="volume-teaser" href="${esc(c.teaser)}" aria-label="Глава ${c.number} · Смотреть анонс">Смотреть анонс →</a>`:''}
       </section>`;
     }).join('')}
   </section>`;
@@ -205,33 +190,35 @@ function toggleVolume(button){
   button.scrollIntoView({block:'nearest'});
 }
 function ending(chapter){
-  const first=chapter.number===1;
-  const more=first&&CHAPTERS[1].length>0;
-  return `<section class="page"><h1 class="page-heading">${first?'Первые дни позади':esc(chapter.title)}</h1>
-    ${first?'<div class="prose"><p>«Жизнь полна приключений. Главное, чтобы приключения хорошо заканчивались».</p></div>':''}
+  const next=CHAPTERS[CHAPTERS.indexOf(chapter)+1];
+  const nextIndex=next?.indices[0];
+  const more=nextIndex!==undefined;
+  return `<section class="page"><h1 class="page-heading">${esc(chapter.ending?.title||chapter.title)}</h1>
+    ${chapter.ending?.quote?`<div class="prose"><p>${esc(chapter.ending.quote)}</p></div>`:''}
     <p class="intro">Глава ${chapter.number} · Прочитано: ${completedIn(chapter)} из ${chapter.total}</p>
-    ${more?`<a class="primary" href="${filmLink(CHAPTERS[1].start)}">Глава 2 · ${CHAPTERS[1].title}</a>`:''}
-    <a class="${more?'text-link':'primary'}" href="#diary/${chapter.start+chapter.length}">Записать впечатления</a>
+    ${more?`<a class="primary" href="${filmLink(nextIndex)}">Глава ${next.number} · ${esc(next.title)}</a>`:''}
+    <a class="${more?'text-link':'primary'}" href="#diary/${chapter.indices.at(-1)+1}">Записать впечатления</a>
     <a class="text-link" href="#chapters/${chapter.number}">К оглавлению</a>
   </section>`;
 }
-// Vertical focal positions keep the protagonist visible when portrait stills fill a wide screen.
-const CINEMA_Y=[[8,42,10,30,18],[20,23],[18,10,12,12,10],[20,12,14,6],[18,15,22,12,10],[12],[10,16,10,24,6],[8,6,20]];
-function filmArtwork(i, scene) {
-  return PARTS[i].frames?.[scene.paragraph]?.src
-    ?? (i===3&&scene.paragraph>=4?'assets/scene-15-03067b2ee9.webp':i===0&&scene.paragraph>=2?'assets/scene-03-5733dda75a.webp':i===7?'assets/map-v1-4d37c1c241.webp':null);
+const fallbackArt=(i,scene)=>PARTS[i].filmArt?.findLast(rule=>scene.paragraph>=rule.from);
+const filmArtwork=(i,scene)=>PARTS[i].frames[scene.paragraph]?.src??fallbackArt(i,scene)?.src;
+function previousIndex(i){
+  for(let n=i-1;n>=0;n--)if(validIndex(n))return n;
 }
 function film(i, step) {
   const s=PARTS[i], scenes=FILM_SCENES[i], scene=scenes[step], count=scenes.length, next=step+1<count?filmLink(i,step+1):afterPart(i);
-  const showSparring=i===3&&scene.paragraph>=4;
+  const artRule=fallbackArt(i,scene);
   const approved=s.frames?.[scene.paragraph];
-  const artwork=filmArtwork(i,scene);
-  const artLabel=approved?.alt??(showSparring?'Автор в защите во втором раунде':i===0&&step>=2?'Герой в поезде':i===7?'Иллюстрация маршрута к Севастополю':'');
-  const fromChoice=step===0&&history.state?.historyChoiceEntry===filmLink(i,0);
-  const back=fromChoice?'#interest':step>0?filmLink(i,step-1):i>0?filmLink(i-1,FILM_SCENES[i-1].length-1):'#chapters';
+  const artwork=filmArtwork(i,scene), position=approved?.mobilePosition;
+  const artLabel=approved?.alt??artRule?.alt??'';
+  const fromChoice=step===0&&history.state?.historyChoiceEntry===filmLink(i,0)&&CONTENT.fromChoices.get(i);
+  const previous=previousIndex(i);
+  const back=fromChoice?'#'+fromChoice.route:step>0?filmLink(i,step-1):
+    previous!==undefined?filmLink(previous,FILM_SCENES[previous].length-1):'#chapters';
   const nextLabel=step+1===count?advanceLabel(i):'Следующий фрагмент';
-  return `<section class="film ${i>=CHAPTERS[1].start?'chapter-two-film':''} ${artwork?'':'film-text-only'}" aria-label="${partLabel(i)}: ${esc(approved?.title||s.title)}" style="--cinema-position:50% ${s.cinemaY?.[step]??approved?.focalY??CINEMA_Y[i]?.[step]??30}%">
-    <div class="film-picture ${artwork?'':'film-no-picture'} ${showSparring?'film-sparring':''}" ${artwork?'':'role="img" aria-label="Место для кадра эпизода"'}>${artwork?`<img fetchpriority="high" src="${artwork}" alt="${esc(artLabel)}" decoding="async"><span class="image-loading" role="status" hidden>Загружается иллюстрация…</span><div class="image-error" role="status" hidden><p>Кадр не загрузился. Текст можно читать дальше.</p><button class="primary" data-retry-image>Загрузить кадр</button></div>`:'<span>Место для кадра</span>'}</div>
+  return `<section class="film ${chapterOf(i).profile==='portrait'?'portrait-film':''} ${artwork?'':'film-text-only'}" aria-label="${partLabel(i)}: ${esc(approved?.title||s.title)}" style="--cinema-position:50% ${s.cinemaY?.[step]??approved?.focalY??30}%">
+    <div class="film-picture ${artwork?'':'film-no-picture'} ${artRule?.style==='sparring'?'film-sparring':''}" ${artwork?'':'role="img" aria-label="Место для кадра эпизода"'}>${artwork?`<img fetchpriority="high" src="${esc(artwork)}" alt="${esc(artLabel)}" decoding="async"${position?` style="object-position:${position[0]}% ${position[1]}%"`: ''}><span class="image-loading" role="status" hidden>Загружается иллюстрация…</span><div class="image-error" role="status" hidden><p>Кадр не загрузился. Текст можно читать дальше.</p><button class="primary" data-retry-image>Загрузить кадр</button></div>`:'<span>Место для кадра</span>'}</div>
     ${artwork?`<button class="icon-button film-original" data-scene-photo aria-controls="photo-dialog" aria-haspopup="dialog" aria-label="Показать кадр целиком">${icon('expand')}<span>Кадр целиком</span></button>`:''}
     <div class="film-overlay">
       <a class="film-exit" href="#chapters/${chapterOf(i).number}">${icon('back')} Главы и части</a>
@@ -243,14 +230,28 @@ function film(i, step) {
     </div>
   </section>`;
 }
-function reader(i) { const s=PARTS[i];return `<section class="reader"><div class="reader-top"><span>${partLabel(i)} · Текст истории</span><div><button class="icon-button ${state.bookmarks.includes(i)?'is-bookmarked':''}" data-bookmark="${i}" aria-label="${state.bookmarks.includes(i)?'Убрать закладку':'Добавить закладку'}" aria-pressed="${state.bookmarks.includes(i)}">${icon('mark')}</button><a class="icon-button" href="#settings" aria-label="Размер текста">${icon('type')}</a></div></div>${s.image&&i!==3?`<img class="reader-image ${i===3?'sparring':''}" src="${s.image}" alt="${i===3?'Иллюстрация второго раунда: автор в глухой защите':esc(s.frames?.[0]?.alt||('Иллюстрация к эпизоду «'+s.title+'»'))}">`:''}<article class="reader-article"><h1>${s.title}</h1><p class="reader-meta">${s.date} · ${s.place}</p><div class="prose">${s.text.map((p,n)=>`<p>${esc(p).replaceAll('\n\n','</p><p>')}</p>${i===3&&n===4?'<figure class="reader-figure"><img class="reader-image sparring" src="'+s.image+'" alt="Автор в защите во втором раунде"><figcaption>Иллюстрация второго раунда</figcaption></figure>':''}`).join('')}</div>${s.clarification?`<details class="source-note"><summary>Уточнение автора ${icon('next')}</summary><p>${esc(s.clarification)}</p></details>`:''}<footer class="chapter-footer"><a class="primary" data-complete="${i}" href="${afterPart(i,true)}">${advanceLabel(i)} ${icon('next')}</a><a class="text-link" href="#diary/${i+1}">Записать мысль в дневник</a></footer></article></section>`; }
-function map() {return `<section class="page map-page"><h1 class="sr-only">Карта маршрута</h1><div class="map-sheet illustrated-map"><img src="assets/map-v1-4d37c1c241.webp" alt="Художественная карта Крыма и поезд"><svg class="route-overlay" viewBox="0 0 1086 1448" aria-hidden="true"><path d="M488 470C454 501 429 536 403 572S350 620 317 659" fill="none" stroke="#70402b" stroke-width="19"/><path d="M488 470C454 501 429 536 403 572S350 620 317 659" fill="none" stroke="#edaa62" stroke-width="7"/><g fill="#d37146" stroke="#ffe1a3" stroke-width="5"><circle cx="488" cy="470" r="12"/><circle cx="403" cy="572" r="9"/><circle cx="317" cy="659" r="12"/></g></svg><a class="map-pin simferopol" href="${filmLink(1)}">Симферополь</a><a class="map-pin sevastopol" href="${filmLink(7)}">Севастополь</a><div class="map-ticket">${icon('book')}<div><strong>19–25 ноября 1990</strong><span>Призыв · Симферополь · Севастополь</span></div></div><span class="map-caption">Художественная схема пути</span></div><div class="route-stops"><a class="route-stop" href="${filmLink(0)}"><strong>Минск</strong><small>19 ноября · отправление</small><p>Областной военкомат. Вечером — поезд.</p></a><a class="route-stop" href="${filmLink(1)}"><strong>Симферополь</strong><small>20 ноября · прибытие ночью</small><p>Распределительный пункт, казарма, испытание и новое назначение.</p></a><a class="route-stop" href="${filmLink(7)}"><strong>Севастополь</strong><small>23 ноября · прибытие ночью</small><p>Поезд, грузовики и учебная часть.</p></a></div><p class="hint">25 ноября — подведение итогов первых дней службы.</p></section>`; }
-function interest() { return `<section class="page interest-page"><div class="interest-art"><img src="assets/scene-15-03067b2ee9.webp" alt="Автор в глухой защите во втором раунде"></div><h1 class="page-heading">Что интересно дальше?</h1><p class="interest-copy">Выбери, о каком событии узнать сейчас. Все эпизоды первой главы остаются доступны.</p><nav class="interest-options" aria-label="Темы первой главы"><a class="interest-link" href="${filmLink(4,0)}"><span>Что произошло после испытания?</span>${icon('next')}</a><a class="interest-link" href="${filmLink(5,0)}"><span>История с обменом одежды</span>${icon('next')}</a><a class="interest-link" href="${filmLink(6,0)}"><span>Куда направили служить?</span>${icon('next')}</a></nav><a class="text-link" href="#chapters/1">Все эпизоды первой главы</a></section>`; }
-function diary(i) {const s=PARTS[i];return `<section class="paper-wrap"><select class="diary-selector" aria-label="Эпизод дневника" id="diary-chapter">${PARTS.map((s,n)=>`<option value="${n}" ${n===i?'selected':''}>${partLabel(n)} · ${esc(s.title)}</option>`).join('')}</select><article class="paper"><h1>${s.date}</h1><p class="diary-text">${esc(i===7?'Жизнь полна приключений. Главное, чтобы приключения хорошо заканчивались.':s.text[0])}</p><p class="source-caption">Из воспоминаний автора · ${s.title}</p><figure class="diary-photo"><img src="${s.image||'assets/naval-81dcb9891a.webp'}" alt="${s.image?'Иллюстрация к истории':'Архивная фотография автора'}"><figcaption>${s.image?'Иллюстрация к истории':'Из личного архива'}</figcaption></figure><label for="personal-note">Мои заметки к эпизоду</label><textarea id="personal-note" data-note="${i}" maxlength="10000" placeholder="Что запомнилось? О чём хочется спросить автора?">${esc(typeof state.notes[i]==='string'?state.notes[i]:'')}</textarea><p class="note-state" id="note-status">${storageOK?'Сохраняются автоматически в этом браузере.':'Сохранение недоступно. Экспортируйте заметки перед закрытием.'}</p><section id="note-conflicts" class="note-conflicts" hidden></section><button class="primary" data-export>${icon('download')}Скачать мои заметки</button></article><a class="text-link" href="${filmLink(i)}">Вернуться к фильму</a></section>`; }
-function archive() {return `<section class="page"><h1 class="page-heading">Личный архив</h1><p class="intro">Фотографии, которые сохранил автор.</p><div class="archive-list">${ARCHIVE.map((a,i)=>`<button class="archive-item" data-photo="${i}"><img src="${a.src}" alt="${esc(a.title)}"><h2>${a.title}</h2><p>${a.caption}</p></button>`).join('')}</div></section>`; }
+function reader(i) { const s=PARTS[i],figure=s.readerFigure;return `<section class="reader"><div class="reader-top"><span>${partLabel(i)} · Текст истории</span><div><button class="icon-button ${state.bookmarks.includes(i)?'is-bookmarked':''}" data-bookmark="${i}" aria-label="${state.bookmarks.includes(i)?'Убрать закладку':'Добавить закладку'}" aria-pressed="${state.bookmarks.includes(i)}">${icon('mark')}</button><a class="icon-button" href="#settings" aria-label="Размер текста">${icon('type')}</a></div></div>${s.image&&!figure?`<img class="reader-image" src="${esc(s.image)}" alt="${esc(s.frames[0]?.alt||('Иллюстрация к эпизоду «'+s.title+'»'))}">`:''}<article class="reader-article"><h1>${esc(s.title)}</h1><p class="reader-meta">${esc(s.date)} · ${esc(s.place)}</p><div class="prose">${s.text.map((p,n)=>`<p>${esc(p).replaceAll('\n\n','</p><p>')}</p>${figure?.after===n?`<figure class="reader-figure"><img class="reader-image${figure.style==='sparring'?' sparring':''}" src="${esc(s.image)}" alt="${esc(figure.alt)}"><figcaption>${esc(figure.caption)}</figcaption></figure>`:''}`).join('')}</div>${s.clarification?`<details class="source-note"><summary>Уточнение автора ${icon('next')}</summary><p>${esc(s.clarification)}</p></details>`:''}<footer class="chapter-footer"><a class="primary" data-complete="${i}" href="${afterPart(i,true)}">${advanceLabel(i)} ${icon('next')}</a><a class="text-link" href="#diary/${i+1}">Записать мысль в дневник</a></footer></article></section>`; }
+function map() {return `<section class="page map-page"><h1 class="sr-only">Карта маршрута</h1><div class="map-sheet illustrated-map"><img src="assets/map-v1-4d37c1c241.webp" alt="Художественная карта Крыма и поезд"><svg class="route-overlay" viewBox="0 0 1086 1448" aria-hidden="true"><path d="M488 470C454 501 429 536 403 572S350 620 317 659" fill="none" stroke="#70402b" stroke-width="19"/><path d="M488 470C454 501 429 536 403 572S350 620 317 659" fill="none" stroke="#edaa62" stroke-width="7"/><g fill="#d37146" stroke="#ffe1a3" stroke-width="5"><circle cx="488" cy="470" r="12"/><circle cx="403" cy="572" r="9"/><circle cx="317" cy="659" r="12"/></g></svg><a class="map-pin simferopol" href="${filmLink(partIndex('simferopol'))}">Симферополь</a><a class="map-pin sevastopol" href="${filmLink(partIndex('sevastopol'))}">Севастополь</a><div class="map-ticket">${icon('book')}<div><strong>19–25 ноября 1990</strong><span>Призыв · Симферополь · Севастополь</span></div></div><span class="map-caption">Художественная схема пути</span></div><div class="route-stops"><a class="route-stop" href="${filmLink(partIndex('prizyv'))}"><strong>Минск</strong><small>19 ноября · отправление</small><p>Областной военкомат. Вечером — поезд.</p></a><a class="route-stop" href="${filmLink(partIndex('simferopol'))}"><strong>Симферополь</strong><small>20 ноября · прибытие ночью</small><p>Распределительный пункт, казарма, испытание и новое назначение.</p></a><a class="route-stop" href="${filmLink(partIndex('sevastopol'))}"><strong>Севастополь</strong><small>23 ноября · прибытие ночью</small><p>Поезд, грузовики и учебная часть.</p></a></div><p class="hint">25 ноября — подведение итогов первых дней службы.</p></section>`; }
+function interest(choice){
+  const chapter=chapterOf(partIndex(choice.part));
+  return `<section class="page interest-page"><div class="interest-art"><img src="${esc(choice.image)}" alt="${esc(choice.alt)}"></div><h1 class="page-heading">${esc(choice.title)}</h1><p class="interest-copy">${esc(choice.copy)}</p><nav class="interest-options" aria-label="${esc(choice.label)}">${choice.options.map(o=>`<a class="interest-link" href="${filmLink(partIndex(o.part),0)}"><span>${esc(o.label)}</span>${icon('next')}</a>`).join('')}</nav><a class="text-link" href="#chapters/${chapter.number}">${esc(choice.returnLabel)}</a></section>`;
+}
+function diary(i) {const s=PARTS[i];return `<section class="paper-wrap"><select class="diary-selector" aria-label="Эпизод дневника" id="diary-chapter">${PARTS.map((s,n)=>`<option value="${n}" ${n===i?'selected':''}>${partLabel(n)} · ${esc(s.title)}</option>`).join('')}</select><article class="paper"><h1>${esc(s.date)}</h1><p class="diary-text">${esc(s.diaryText??s.text[0])}</p><p class="source-caption">Из воспоминаний автора · ${esc(s.title)}</p><figure class="diary-photo"><img src="${esc(s.image||'assets/naval-81dcb9891a.webp')}" alt="${s.image?'Иллюстрация к истории':'Архивная фотография автора'}"><figcaption>${s.image?'Иллюстрация к истории':'Из личного архива'}</figcaption></figure><label for="personal-note">Мои заметки к эпизоду</label><textarea id="personal-note" data-note="${i}" maxlength="10000" placeholder="Что запомнилось? О чём хочется спросить автора?">${esc(typeof state.notes[i]==='string'?state.notes[i]:'')}</textarea><p class="note-state" id="note-status">${storageOK?'Сохраняются автоматически в этом браузере.':'Сохранение недоступно. Экспортируйте заметки перед закрытием.'}</p><section id="note-conflicts" class="note-conflicts" hidden></section><button class="primary" data-export>${icon('download')}Скачать мои заметки</button></article><a class="text-link" href="${filmLink(i)}">Вернуться к фильму</a></section>`; }
+function archive() {return `<section class="page"><h1 class="page-heading">Личный архив</h1><p class="intro">Фотографии, которые сохранил автор.</p><div class="archive-list">${ARCHIVE.map((a,i)=>`<button class="archive-item" data-photo="${i}"><img src="${esc(a.src)}" alt="${esc(a.title)}"><h2>${esc(a.title)}</h2><p>${esc(a.caption)}</p></button>`).join('')}</div></section>`; }
 function bonus() {return `<section class="page"><h1 class="page-heading">Бонусы</h1><p class="intro">Детали, которые остаются за кадром.</p><a class="bonus-item" href="#uniform">${icon('anchor')}<h2>Из гражданской одежды — в форму</h2><p>Стрижка, тельняшки, бескозырка и зимний комплект.</p></a><a class="bonus-item" href="#bookmarks">${icon('mark')}<h2>Мои закладки</h2><p>Вернуться к сохранённым эпизодам.</p></a><a class="bonus-item" href="#about">${icon('book')}<h2>Об этой истории</h2><p>Личный рассказ, фотографии и уточнения автора.</p></a></section>`; }
-function uniform() {return `<section class="page"><h1 class="page-heading">Морская форма</h1><p class="intro">Комплект, который выдали после назначения.</p><img src="assets/uniform-e956d925dc.webp" alt="Лист героя после стрижки: рабочая, парадная и зимняя форма" style="width:100%;border-radius:6px"><p class="hint" style="margin-top:12px">Иллюстрация по фотографиям автора.</p><div class="prose"><p>Три тельняшки, тёмно-синие роба и брюки, ремень с морской пряжкой, чёрная морская пилотка, четыре пары носков и ботинки.</p><p>Также — парадная форма с бескозыркой, бушлат и гюйс. На ленте бескозырки: «Черноморский флот».</p><p>В Севастополь отправились в парадной форме моряка.</p></div><a class="primary" href="${filmLink(6)}">Смотреть эпизод «Новое назначение»</a></section>`; }
-function settings() {return `<section class="page"><h1 class="page-heading">Настройки чтения</h1><div class="settings-row"><label for="font-range">Размер текста: <span id="font-value">${state.fontSize}</span> px</label><input id="font-range" type="range" min="16" max="24" step="2" value="${state.fontSize}"></div><div class="settings-row"><label>Фон полного текста</label><div class="setting-buttons"><button data-theme="dark" aria-pressed="${state.theme==='dark'}">Тёмная</button><button data-theme="light" aria-pressed="${state.theme==='light'}">Бумажная</button></div></div><p class="hint">Размер текста меняется и на кадрах, и в полном тексте истории.</p><section class="backup-settings" aria-labelledby="backup-heading"><h2 id="backup-heading" class="section-heading">Мои данные</h2><p class="hint">Прогресс, закладки и заметки хранятся в этом браузере. Скачайте копию, чтобы перенести их на другое устройство.</p><button class="primary" data-backup-export>${icon('download')}Скачать резервную копию</button><button class="text-link" data-backup-import>Восстановить из файла</button><input id="backup-file" type="file" accept="application/json,.json" hidden><p id="backup-status" role="status" class="hint"></p></section><section class="offline-settings" aria-labelledby="offline-heading"><h2 id="offline-heading" class="section-heading">Читать без интернета</h2><p class="hint">Сохраните первую главу с фотографиями на этом устройстве. Заметки и резервные копии хранятся отдельно.</p><p id="offline-status" role="status" class="hint"></p><progress id="offline-progress" aria-label="Загрузка первой главы" max="1" value="0" hidden></progress><button class="primary" data-offline-download>Скачать первую главу</button><button class="text-link" data-offline-cancel hidden>Остановить загрузку</button><button class="text-link" data-offline-clear>Удалить скачанную главу</button><button class="primary" data-install>Как установить приложение</button><button class="primary" data-update-app hidden>Обновить приложение</button><p id="install-help" class="hint" hidden></p></section><a class="primary" data-reading-return href="${readingLink()}">Вернуться к чтению</a></section>`; }
+function uniform() {return `<section class="page"><h1 class="page-heading">Морская форма</h1><p class="intro">Комплект, который выдали после назначения.</p><img src="assets/uniform-e956d925dc.webp" alt="Лист героя после стрижки: рабочая, парадная и зимняя форма" style="width:100%;border-radius:6px"><p class="hint" style="margin-top:12px">Иллюстрация по фотографиям автора.</p><div class="prose"><p>Три тельняшки, тёмно-синие роба и брюки, ремень с морской пряжкой, чёрная морская пилотка, четыре пары носков и ботинки.</p><p>Также — парадная форма с бескозыркой, бушлат и гюйс. На ленте бескозырки: «Черноморский флот».</p><p>В Севастополь отправились в парадной форме моряка.</p></div><a class="primary" href="${filmLink(partIndex('naznachenie'))}">Смотреть эпизод «Новое назначение»</a></section>`; }
+function settings() {return `<section class="page"><h1 class="page-heading">Настройки чтения</h1><div class="settings-row"><label for="font-range">Размер текста: <span id="font-value">${state.fontSize}</span> px</label><input id="font-range" type="range" min="16" max="24" step="2" value="${state.fontSize}"></div><div class="settings-row"><label>Фон полного текста</label><div class="setting-buttons"><button data-theme="dark" aria-pressed="${state.theme==='dark'}">Тёмная</button><button data-theme="light" aria-pressed="${state.theme==='light'}">Бумажная</button></div></div><p class="hint">Размер текста меняется и на кадрах, и в полном тексте истории.</p><section class="backup-settings" aria-labelledby="backup-heading"><h2 id="backup-heading" class="section-heading">Мои данные</h2><p class="hint">Прогресс, закладки и заметки хранятся в этом браузере. Скачайте копию, чтобы перенести их на другое устройство.</p><button class="primary" data-backup-export>${icon('download')}Скачать резервную копию</button><button class="text-link" data-backup-import>Восстановить из файла</button><input id="backup-file" type="file" accept="application/json,.json" hidden><p id="backup-status" role="status" class="hint"></p></section><section class="offline-settings" aria-label="Чтение без интернета"><h2>Чтение без интернета</h2><p class="hint">Скачайте иллюстрации для каждой главы отдельно. Заметки и прогресс хранятся отдельно от иллюстраций.</p>${CHAPTERS.filter(c=>c.length&&c.offlineAssets.size).map(c=>`
+  <section class="offline-chapter" data-offline-chapter="${c.number}" data-offline-id="${esc(c.id)}" aria-labelledby="offline-title-${c.number}">
+    <h3 id="offline-title-${c.number}">Глава ${c.number} · ${esc(c.title)}</h3>
+    <p class="hint" id="${c.number===1?'offline-status':'offline-status-'+c.number}" data-offline-status role="status">Проверяю загрузку главы…</p>
+    <p class="hint" data-offline-size hidden></p>
+    <progress hidden aria-label="Файлы главы ${c.number}"></progress>
+    <div class="offline-chapter-actions">
+      <button class="primary" data-offline-download disabled>Скачать главу</button>
+      <button class="text-link" data-offline-cancel hidden>Остановить загрузку</button>
+      <button class="text-link" data-offline-delete data-offline-clear disabled>Удалить скачанное</button>
+    </div>
+  </section>`).join('')}<button class="text-link" data-install>Как установить приложение</button><button class="primary" data-update-app hidden>Обновить приложение</button><p class="hint" id="install-help" hidden></p></section><a class="primary" data-reading-return href="${readingLink()}">Вернуться к чтению</a></section>`; }
 function about() {return `<section class="page"><h1 class="page-heading">Об этой истории</h1><div class="prose"><p>HIStory — личные воспоминания о первых днях службы в Военно-морском флоте СССР.</p><p>Первая глава разделена на восемь эпизодов. Пунктуация исправлена для удобства чтения. Дополнения и даты сверены с уточнениями автора; дополнительные пояснения доступны внутри эпизодов.</p><p>Сейчас фильм представлен последовательностью экранов с текстом рассказчика и утверждёнными иллюстрациями. Голос автора и анимированные сцены будут отдельным этапом.</p></div><p class="hint">Обложка воспроизводит художественный макет. В части эпизодов используются утверждённые иллюстрации; архивные фотографии вынесены в «Архив». Подводная служба в этой главе ещё не началась.</p><a class="primary" href="#chapters">Открыть историю</a></section>`; }
 function capturePosition() { if(readerIndex===null||restoring)return;const el=$('#screen'),max=el.scrollHeight-el.clientHeight; state.offsets[readerIndex]={y:el.scrollTop,ratio:max>0?el.scrollTop/max:0};persist(); }
 function readerFragment() {
@@ -266,15 +267,15 @@ function readerFragment() {
 function render() {
   capturePosition();cancelAnimationFrame(scrollFrame);restoring=true;const version=++renderVersion;
   const parts=readerFragment().split('/');route=parts[0]||'home';readerIndex=null;let html,active=route;
-  if(route==='chapter') {const i=Number(parts[1])-1;if(validIndex(i)){readerIndex=i;state.current=i;state.lastRead=chapterLink(i);persist();html=reader(i);header('Глава '+chapterOf(i).number,PARTS[i].title);active='home';}else{route='chapters';}}
-  if(route==='film') {const i=Number(parts[1])-1, step=Number(parts[2])-1;if(validIndex(i)&&Number.isInteger(step)&&step>=0&&step<FILM_SCENES[i].length){state.current=i;state.lastRead=filmLink(i,step);state.resumeSteps[i]=step;state.filmSteps[i]=Math.max(Number.isInteger(state.filmSteps[i])?state.filmSteps[i]:0,step);persist();html=film(i,step);header(partLabel(i),PARTS[i].title);active='home';}else{route='chapters';}}
+  if(route==='chapter') {const i=partIndex(parts[1]);if(validIndex(i)){readerIndex=i;state.current=i;state.lastRead=chapterLink(i);persist();html=reader(i);header('Глава '+chapterOf(i).number,PARTS[i].title);active='home';}else{route='chapters';}}
+  if(route==='film') {const i=partIndex(parts[1]), step=Number(parts[2])-1;if(validIndex(i)&&Number.isInteger(step)&&step>=0&&step<FILM_SCENES[i].length){state.current=i;state.lastRead=filmLink(i,step);state.resumeSteps[i]=step;state.filmSteps[i]=Math.max(Number.isInteger(state.filmSteps[i])?state.filmSteps[i]:0,step);persist();html=film(i,step);header(partLabel(i),PARTS[i].title);active='home';}else{route='chapters';}}
+  const choice=CONTENT.choices.get(route);
+  if(!html&&choice){html=interest(choice);header(choice.title);active='home';}
   if(!html)switch(route){
     case 'home':html=home();header('HIStory','Личная история службы');break;
     case 'chapters':html=chapters(parts[1]);header('Оглавление');active='home';break;
     case 'map':html=map();header('Карта маршрута');break;
-    case 'decision':
-    case 'interest':html=interest();header('Что интересно дальше?');active='home';break;
-    case 'diary':{const n=Number(parts[1])-1;const i=validIndex(n)?n:state.current;html=diary(i);header('Личный дневник',partLabel(i)+' · '+PARTS[i].title);break;}
+    case 'diary':{const n=partIndex(parts[1]);const i=validIndex(n)?n:state.current;html=diary(i);header('Личный дневник',partLabel(i)+' · '+PARTS[i].title);break;}
     case 'archive':html=archive();header('Архив');break;
     case 'bonus':html=bonus();header('Бонусы');break;
     case 'uniform':html=uniform();header('Морская форма');active='bonus';break;
@@ -282,8 +283,8 @@ function render() {
     case 'settings':html=settings();header('Настройки чтения');active='settings';break;
     case 'about':html=about();header('О проекте');active='bonus';break;
     case 'ending':{
-      const chapter=parts[1]==='2'?CHAPTERS[1]:CHAPTERS[0];
-      html=chapter.length===chapter.total?ending(chapter):chapters('2');
+      const chapter=parts[1]===undefined?CHAPTERS.find(c=>c.ending?.bareAlias):chapterIndex(parts[1]);
+      html=chapter?.length&&chapter.length===chapter.total?ending(chapter):chapters(parts[1]);
       header('HIStory');active='home';break;
     }
     default:html=`<section class="page"><h1 class="page-heading">Страница не найдена</h1><p class="intro">Откройте оглавление и выберите часть.</p><a class="primary" href="#chapters">К оглавлению</a></section>`;header('HIStory');active='home';
@@ -418,7 +419,7 @@ document.addEventListener('click',e=>{
   if(target.matches('.phone > .bottom-nav > a')&&!e.defaultPrevented&&e.button===0&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey&&target.hash!==location.hash)pendingTabRoute=target.hash;
   // Record only explicit choices, not direct links or ordinary sequential reading.
   // Entry-local state survives reload and browser Back/Forward without changing shared links.
-  if((route==='interest'||route==='decision')&&target.matches('.interest-options .interest-link')&&
+  if(CONTENT.choices.has(route)&&target.matches('.interest-options .interest-link')&&
      !e.defaultPrevented&&e.button===0&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey){
     e.preventDefault();
     history.pushState({historyChoiceEntry:target.hash},'',target.hash);
