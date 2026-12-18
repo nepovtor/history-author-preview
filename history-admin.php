@@ -12,7 +12,7 @@ header('X-Frame-Options: DENY');
 header('X-Robots-Tag: noindex, nofollow, noarchive');
 header("Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
 
-function history_admin_shell(bool $authed,string $error=''):never {
+function history_admin_shell(bool $authed,string $error='',bool $telegram=false,?string $role=null):never {
     header('Content-Type: text/html; charset=utf-8');
     $escape=static fn(string $text):string=>htmlspecialchars($text,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8');
     $csrf=$escape($_SESSION['csrf']??'');
@@ -21,10 +21,22 @@ function history_admin_shell(bool $authed,string $error=''):never {
     echo '</head><body>';
     if($authed){
         echo '<header class="admin-topbar"><p>HIStory · Редакция</p><form method="post"><input type="hidden" name="action" value="logout"><input type="hidden" name="csrf" value="'.$csrf.'"><button type="submit">Выйти</button></form></header>';
-        echo '<main id="admin-app" aria-live="polite"><p>Загружаю редактор…</p></main><script type="module" src="admin/admin.js"></script>';
+        echo '<main id="admin-app" data-admin-role="'.$escape($role??'').'" aria-live="polite"><p>Загружаю редактор…</p></main><script type="module" src="admin/admin.js"></script>';
     }else{
-        echo '<main id="admin-app" class="admin-login"><h1>Редакция HIStory</h1><p>Закрытый вход для владельца.</p>';
+        echo '<main id="admin-app" class="admin-login"><h1>Редакция HIStory</h1><p>Закрытый вход в редакцию.</p>';
         if($error!=='')echo '<p role="alert">'.$escape($error).'</p>';
+        if($telegram){
+            $challenge=$_SESSION['tg_challenge']??null;
+            $hasChallenge=is_string($challenge)&&($_SESSION['tg_expires']??0)>time();
+            if($hasChallenge){
+                echo '<p><a class="admin-telegram-link" target="_blank" rel="noopener noreferrer" href="'.$escape(HISTORY_ADMIN_TG_BOT.$challenge).'">Открыть редакционного бота ↗</a></p>';
+                echo '<p>Нажмите «Запустить» в Telegram, затем введите код здесь, в той же вкладке. Код действует до пяти минут. Никому его не пересылайте.</p>';
+                echo '<form method="post"><input type="hidden" name="action" value="telegram_finish"><input type="hidden" name="csrf" value="'.$csrf.'"><label>Код из Telegram<input name="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{8}" maxlength="8" required></label><button type="submit">Подтвердить вход</button></form>';
+            }else{
+                echo '<form method="post"><input type="hidden" name="action" value="telegram_begin"><input type="hidden" name="csrf" value="'.$csrf.'"><button type="submit">Войти через Telegram</button></form>';
+            }
+            echo '<hr><p>Или войдите с паролем.</p>';
+        }
         echo '<form method="post"><input type="hidden" name="action" value="login"><input type="hidden" name="csrf" value="'.$csrf.'"><label>Пароль<input name="password" type="password" autocomplete="current-password" maxlength="1024" required></label><button type="submit">Войти</button></form></main>';
     }
     echo '</body></html>';exit;
@@ -48,6 +60,7 @@ function history_admin_release_result(array $record):array {
 try{
     $cfg=history_admin_config();
 }catch(Throwable){http_response_code(404);exit;}
+$telegram=history_admin_tg_config($cfg);
 $method=$_SERVER['REQUEST_METHOD']??'';
 $api=$_GET['api']??null;
 $image=$_GET['image']??null;
@@ -59,9 +72,11 @@ try{
         if(!history_admin_authenticated()){
             if($wantsJson)throw new HistoryAdminError(401,'login_required');
             if($image!==null)throw new HistoryAdminError(404,'not_found');
-            history_admin_shell(false);
+            history_admin_shell(false,'',$telegram!==null);
         }
-        $csrf=$_SESSION['csrf'];
+        $csrf=$_SESSION['csrf'];$role=history_admin_role();$grants=history_admin_effective_grants($cfg,$role);
+        history_admin_require_grant($grants,'access');
+        if($api==='permissions')history_admin_require_owner();
         session_write_close();
         if($image!==null){
             require_once __DIR__.'/admin/image-upload.php';
@@ -71,19 +86,25 @@ try{
         if($api==='state'){
             $draft=history_admin_draft($cfg,static fn(object $draft):object=>$draft);
             history_admin_json(['csrf'=>$csrf,'pack'=>$draft->pack,'version'=>$draft->version,
-                'publicationEnabled'=>history_admin_publication_enabled($cfg)]);
+                'role'=>$role,'grants'=>$grants,'publicationEnabled'=>$grants['publish']&&history_admin_publication_enabled($cfg)]);
         }
+        if($api==='permissions')history_admin_json(history_admin_author_permissions($cfg));
         if($api==='releases'){
+            history_admin_require_grant($grants,'publish');
             $pub=history_admin_publication($cfg);
             history_admin_json($pub->status($cfg['publication']['owner_id']));
         }
-        if(in_array($api,['reporting','report','stats'],true)){
-            if(!is_file(__DIR__.'/admin/reporting.php'))throw new HistoryAdminError(404,'not_found');
+        if(in_array($api,['reporting','report','stats','visits','donations'],true)){
+            // Retain the old combined API for the owner. Delegated access reads only the requested source.
+            if($api==='visits'||$api==='donations')history_admin_require_grant($grants,$api);
+            elseif($role!=='owner')throw new HistoryAdminError(403,'owner_only');
             require_once __DIR__.'/admin/reporting.php';
+            if($api==='visits')history_admin_json(['visits'=>history_reporting_visits($cfg)]);
+            if($api==='donations')history_admin_json(['donations'=>history_reporting_donations($cfg)]);
             history_admin_json(history_admin_reporting($cfg));
         }
         if($api!==null)throw new HistoryAdminError(404,'not_found');
-        history_admin_shell(true);
+        history_admin_shell(true,'',false,$role);
     }
     if($method!=='POST')throw new HistoryAdminError(405,'method_not_allowed');
     if($type==='application/json'){
@@ -94,6 +115,20 @@ try{
     }else $body=(object)$_POST;
     $action=$body->action??null;
     history_admin_csrf($body->csrf??null);
+    if(in_array($action,['telegram_begin','telegram_finish'],true)){
+        if($telegram===null||$api!==null||$image!==null)throw new HistoryAdminError(404,'not_found');
+        if($type!=='application/x-www-form-urlencoded')throw new HistoryAdminError(400,'invalid_form');
+        if(history_admin_authenticated())history_admin_redirect();
+        try{
+            if($action==='telegram_begin')history_admin_tg_begin($cfg,$telegram);
+            else history_admin_tg_finish($cfg,$telegram,$body->code??null);
+        }catch(HistoryAdminError $e){throw $e;}
+        catch(Throwable){
+            error_log('HIStory admin: Telegram login unavailable');
+            throw new HistoryAdminError(503,'telegram_unavailable');
+        }
+        history_admin_redirect();
+    }
     if($action==='login'){
         if($type==='application/json')throw new HistoryAdminError(400,'invalid_form');
         history_admin_login($cfg,$body->password??null);
@@ -105,6 +140,12 @@ try{
         if($wantsJson)history_admin_json(['ok'=>true]);
         history_admin_redirect();
     }
+    $role=history_admin_role();$grants=history_admin_effective_grants($cfg,$role);
+    history_admin_require_grant($grants,'access');
+    if($action==='permissions_save'||$action==='baseline')history_admin_require_owner();
+    if(in_array($action,['upload','save'],true))history_admin_require_grant($grants,'edit');
+    if(in_array($action,['review','approve','publish','rollback'],true))history_admin_require_grant($grants,'publish');
+    if($action==='rollback')history_admin_require_grant($grants,'rollback');
     session_write_close();
     if($action==='upload'){
         if(!str_starts_with($type,'multipart/form-data')||!is_array($_FILES['image']??null))
@@ -114,6 +155,7 @@ try{
         catch(InvalidArgumentException|RuntimeException){throw new HistoryAdminError(422,'invalid_image');}
     }
     if($type!=='application/json')throw new HistoryAdminError(415,'json_required');
+    if($action==='permissions_save')history_admin_json(history_admin_permissions_update($cfg,$body->grants??null,$body->version??null));
     if($action==='save'){
         if(!is_object($body->pack??null))throw new HistoryAdminError(422,'invalid_pack_or_immutable_ids');
         $saved=history_admin_draft($cfg,static function(object $draft,string $file)use($cfg,$body){
@@ -145,7 +187,17 @@ try{
     if($wantsJson)history_admin_json(['error'=>$e->getMessage()],$e->status);
     http_response_code($e->status);
     if(in_array($e->getMessage(),['login_failed','login_throttled','csrf'],true)&&!history_admin_authenticated())
-        history_admin_shell(false,$e->status===429?'Слишком много попыток. Попробуйте через 15 минут.':'Не удалось войти. Проверьте пароль и повторите.');
+        history_admin_shell(false,$e->status===429?'Слишком много попыток. Попробуйте через 15 минут.':'Не удалось войти. Проверьте пароль и повторите.',$telegram!==null);
+    if(str_starts_with($e->getMessage(),'telegram_')&&!history_admin_authenticated()){
+        $tip=match($e->getMessage()){
+            'telegram_expired'=>'Запрос истёк. Начните вход заново.',
+            'telegram_throttled'=>'Слишком много запросов. Подождите пять минут или войдите с паролем.',
+            'telegram_unissued'=>'Сначала запросите код в редакционном боте.',
+            'telegram_unavailable'=>'Вход через Telegram временно недоступен. Войдите с паролем.',
+            default=>'Код не подошёл. Проверьте его и повторите.',
+        };
+        history_admin_shell(false,$tip,$telegram!==null);
+    }
     exit;
 }catch(Throwable){
     // No configuration, absolute paths, tokens or exception details go to the client.

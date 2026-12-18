@@ -27,6 +27,13 @@ try{
         }:null;
     editorial_handle(editorial_db($private.'/responses.sqlite3'),$cfg,$update,
         static fn($method,$params)=>editorial_call($cfg['token'],$method,$params),
-        $publicationFactory,static fn(string $fileId,int $limit)=>editorial_publication_download($cfg['token'],$fileId,$limit));
+        $publicationFactory,static fn(string $fileId,int $limit)=>editorial_publication_download($cfg['token'],$fileId,$limit),
+        static function(int $uid,string $role,string $challenge):?string{
+            define('HISTORY_ADMIN_APP',true);
+            require_once __DIR__.'/admin/server.php';
+            try{$admin=history_admin_config();}
+            catch(Throwable){return null;}
+            return history_admin_tg_issue($admin,$uid,$role,$challenge);
+        });
 }catch(Throwable){error_log('HIStory editorial: update failed');editorial_end(503);}
 editorial_end(200);

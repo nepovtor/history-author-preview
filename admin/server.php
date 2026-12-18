@@ -2,6 +2,9 @@
 declare(strict_types=1);
 if(!defined('HISTORY_ADMIN_APP')){http_response_code(404);exit;}
 
+require_once __DIR__.'/telegram-login.php';
+require_once __DIR__.'/permissions.php';
+
 const HISTORY_ADMIN_LIMIT=524288;
 final class HistoryAdminError extends RuntimeException {
     public function __construct(public readonly int $status, string $code){parent::__construct($code);}
@@ -68,14 +71,26 @@ function history_admin_session(array $cfg,bool $secure):void {
     $scope=dirname($_SERVER['SCRIPT_NAME']??'/history-admin.php');
     session_set_cookie_params(['lifetime'=>0,'path'=>rtrim($scope,'/').'/','secure'=>$secure,'httponly'=>true,'samesite'=>'Strict']);
     if(!session_start())throw new RuntimeException('Session unavailable');
-    $now=time();$fingerprint=hash('sha256',$cfg['password_hash']);
-    if(isset($_SESSION['admin'])&&($_SESSION['admin']!==$fingerprint||$now-($_SESSION['issued']??0)>43200||$now-($_SESSION['seen']??0)>1800)){
-        $_SESSION=[];session_regenerate_id(true);
+    $now=time();
+    $telegram=($_SESSION['login_method']??null)==='telegram';
+    $settings=$telegram?history_admin_tg_config($cfg):null;
+    if(isset($_SESSION['admin'])){
+        $uid=(int)($_SESSION['telegram_uid']??0);
+        $role=$_SESSION['role']??'owner';
+        $expired=$now-($_SESSION['issued']??0)>43200||$now-($_SESSION['seen']??0)>1800;
+        $valid=!$expired&&(!$telegram||($settings!==null&&history_admin_tg_subject($cfg,$settings,$uid)===$role));
+        if(!$valid||$_SESSION['admin']!==history_admin_session_fingerprint($cfg,$settings,$uid,$role)){
+            $_SESSION=[];session_regenerate_id(true);
+        }
     }
     if(isset($_SESSION['admin']))$_SESSION['seen']=$now;
     $_SESSION['csrf']??=bin2hex(random_bytes(32));
 }
 function history_admin_authenticated():bool {return isset($_SESSION['admin']);}
+function history_admin_role():?string {return history_admin_authenticated()?($_SESSION['role']??'owner'):null;}
+function history_admin_require_owner():void {
+    if(history_admin_role()!=='owner')throw new HistoryAdminError(403,'owner_only');
+}
 function history_admin_csrf(mixed $token):void {
     if(!is_string($token)||strlen($token)!==64||!hash_equals($_SESSION['csrf']??'',$token))
         throw new HistoryAdminError(403,'csrf');
@@ -103,8 +118,17 @@ function history_admin_login(array $cfg,mixed $guess):void {
     }catch(Throwable $e){$db->exec('ROLLBACK');throw $e;}
     if($blocked)throw new HistoryAdminError(429,'login_throttled');
     if(!$ok)throw new HistoryAdminError(401,'login_failed');
+    history_admin_grant_session($cfg);
+}
+function history_admin_session_fingerprint(array $cfg,?array $telegram=null,int $uid=0,string $role='owner'):string {
+    if($telegram===null)return hash('sha256',$cfg['password_hash']);
+    $epoch=$role==='author'?history_admin_author_permissions($cfg)['access_epoch']:'';
+    return hash_hmac('sha256','telegram-session:'.$uid.':'.$role.':'.$epoch.':'.$cfg['password_hash'],$telegram['key']);
+}
+function history_admin_grant_session(array $cfg,?array $telegram=null,int $uid=0,string $role='owner'):void {
     if(!session_regenerate_id(true))throw new RuntimeException('Session rotation failed');
-    $_SESSION=['admin'=>hash('sha256',$cfg['password_hash']),'issued'=>time(),'seen'=>time(),'csrf'=>bin2hex(random_bytes(32))];
+    $_SESSION=['admin'=>history_admin_session_fingerprint($cfg,$telegram,$uid,$role),'issued'=>time(),'seen'=>time(),
+        'csrf'=>bin2hex(random_bytes(32)),'login_method'=>$telegram===null?'password':'telegram','role'=>$role,'telegram_uid'=>$uid];
 }
 function history_admin_logout():void {
     $opts=session_get_cookie_params();

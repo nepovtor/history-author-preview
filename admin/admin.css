@@ -214,7 +214,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
 .admin-login p{color:var(--adm-muted);margin-bottom:17px}
 .admin-login p[role=alert]{color:#843824}
 .admin-login label{display:grid;gap:4px;color:var(--adm-pine);font-weight:650}
-.admin-login input[name=password]{height:44px;border:1px solid var(--adm-rule-dark);border-radius:4px;background:var(--adm-white);color:var(--adm-ink);width:100%;padding-inline:10px;font-size:16px}
+.admin-login input[name=password],.admin-login input[name=code]{height:44px;border:1px solid var(--adm-rule-dark);border-radius:4px;background:var(--adm-white);color:var(--adm-ink);width:100%;padding-inline:10px;font-size:16px}
 .admin-login button{margin-top:13px;min-height:44px;padding-inline:18px;background:var(--adm-pine-soft);border:1px solid var(--adm-pine-soft);color:white;border-radius:4px;font-weight:650}
 @media(max-width:575px){.adm-header-actions{gap:5px}.adm-header-actions .adm-button{padding-inline:6px}.adm-logout-button{min-width:43px}.adm-header-actions .adm-primary .adm-icon{display:none}}
 .adm-receipts{margin-top:23px}
@@ -228,3 +228,13 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
 .adm-editor-title{scroll-margin-top:88px}
 @media(max-width:860px){.adm-preview{top:auto}}
 @media(max-width:575px){.adm-editor-title{scroll-margin-top:72px}}
+
+.admin-login hr{border:0;border-top:1px solid var(--adm-rule);margin:20px 0}
+.admin-login .admin-telegram-link{display:inline-flex;align-items:center;min-height:44px;padding:0 12px;color:var(--adm-pine);border:1px solid var(--adm-rule-dark);border-radius:4px;font-weight:650}
+
+.adm-permission-row{display:flex;align-items:flex-start;gap:12px;padding:12px 0;border-bottom:1px solid var(--adm-rule);cursor:pointer}
+.adm-permission-row input{width:20px;height:20px;margin:1px 0 0;flex:none;accent-color:var(--adm-pine)}
+.adm-permission-row strong,.adm-permission-row small{display:block}
+.adm-permissions-form>button{margin-top:18px}
+.adm-readonly{padding:14px}
+@media(max-width:720px){.adm-nav:has(.adm-nav-link:nth-child(5)){flex-wrap:wrap;column-gap:12px;justify-content:flex-start}}

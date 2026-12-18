@@ -89,4 +89,5 @@ jobs:
       - run: node editorial-release.cjs
       - run: node admin.cjs
       - run: node admin-setup.cjs
+      - run: node admin-telegram.cjs
       - run: node admin-traffic.cjs
