@@ -78,6 +78,7 @@ jobs:
             php -l ../../history-admin.php
             php -l ../../visits.php
             php admin-reporting.php
+            php -d disable_functions=proc_open,proc_get_status,proc_close,proc_terminate,symlink,putenv admin-portable.php
           fi
       - run: node ../../ops/refresh-reader.cjs --check
       - run: npm ci --no-audit --no-fund
