@@ -380,7 +380,7 @@ history-display-settings{display:block;flex:none}
   .adm-header-actions .adm-primary{max-width:6.45rem}
   .adm-wordmark{font-size:1.54rem}
 }
-@media(max-width:355px){
+@media(max-width:440px){
   :root[data-admin-size=largest] .adm-header-inner{grid-template-columns:minmax(0,1fr);display:grid;padding-block:8px}
   :root[data-admin-size=largest] .adm-header-actions>.adm-primary{flex:1;max-width:none}
   :root[data-admin-size=largest] .adm-header-actions .adm-display-panel{inset-inline-start:0}
