@@ -75,6 +75,7 @@ jobs:
             php editorial.php
             php editorial-repository.php
             php editorial-publication-bot.php
+            php editorial-static-release.php "$(command -v node)"
             php -l ../../history-admin.php
             php -l ../../history-admin-setup.php
             php -l ../../visits.php
@@ -87,7 +88,14 @@ jobs:
       - run: node smoke.cjs
       - run: node offline-chapters.cjs
       - run: node editorial-release.cjs
+      - run: HISTORY_TEST_READER_DELIVERY=1 node editorial-release.cjs
       - run: node admin.cjs
       - run: node admin-setup.cjs
       - run: node admin-telegram.cjs
+      - run: node admin-publication-worker.cjs
+      - run: |
+          fixture="$(mktemp -d /tmp/history-worker-fixture-XXXXXXXX)"
+          trap 'rm -rf -- "$fixture"' EXIT
+          php admin-publication-private-host.php "$fixture" "$(command -v node)" "$(command -v php)"
+          php admin-static-routes.php "$fixture/routing"
       - run: node admin-traffic.cjs

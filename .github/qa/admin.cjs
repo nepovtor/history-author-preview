@@ -25,6 +25,134 @@ async function localPhp(config){
  if(!up){proc.kill();throw Error('Local PHP fixture unavailable');}
  return {url:base+entry,close:()=>new Promise(ok=>{if(proc.exitCode!==null)return ok();proc.once('close',ok);proc.kill();})};
 }
+async function checkDisplayPreferences(browser, run, password) {
+ const context=await browser.newContext({viewport:{width:1440,height:1000},colorScheme:'dark',reducedMotion:'reduce'});
+ context.setDefaultTimeout(7000);
+ const page=await context.newPage();
+ const errors=[];
+ page.on('pageerror',error=>errors.push(String(error)));
+ const dir=process.env.HISTORY_ADMIN_SCREENSHOTS;
+ if(dir){
+   const image='assets/qa-illustration.webp';
+   const artwork='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 450 500"><path fill="#293b35" d="M0 0h450v500H0z"/><circle cx="308" cy="168" r="58" fill="#d2b37d"/><path d="M0 306 90 248l54 23 47-38 108 67 77-30 74 38v192H0Z" fill="#48554b"/><path d="M0 342h450v158H0z" fill="#142d2b"/><path d="M49 382h125m57 12h162M122 410h142m-21-38h70" stroke="#96a691" opacity=".38" stroke-width="2"/></svg>';
+   await page.route('**/'+image, route=>route.fulfill({contentType:'image/svg+xml',body:artwork}));
+   await page.route('**/history-admin.php?api=state',async route=>{
+     const response=await route.fetch(),result=await response.json(),pack=result.pack;
+     pack.index.chapters.forEach((chapter,i)=>{
+       chapter.id='qa-chapter-'+(i+1);
+       chapter.title=['Дорога к маяку','Станция у воды'][i]||'Записи наблюдателя';
+       chapter.range='Пробная рукопись · май 2001';chapter.cover=image;
+       chapter.parts.forEach((part,j)=>{
+         part.id='qa-part-'+(i+1)+'-'+(j+1);
+         part.title=['Утро на берегу','Первый огонь','Тихая гавань','Журнал смены'][j%4];
+         part.date=(14+j)+' мая 2001';
+       });
+       pack.editions[chapter.file].id=chapter.id;
+       pack.editions[chapter.file].parts.forEach((part,j)=>{
+         part.id=chapter.parts[j].id;part.title=chapter.parts[j].title;part.date=chapter.parts[j].date;part.place='Тихая бухта (вымышленное место)';part.image=image;
+         part.text=part.text.map((_,i)=>[
+           'Утром берег был почти пуст. Сквозь туман проступала старая сигнальная башня, а у причала тихо качалась лодка.',
+           'На столе в сторожке лежал чистый журнал. Мы записали время и погоду, потом поднялись к маяку по мокрой каменной лестнице.',
+           'К вечеру ветер стих. В окнах загорелся свет, и с воды стало видно, где кончается волнорез.'
+         ][i%3]);
+         for(const frame of Object.values(part.frames??{})){frame.title='Синтетический кадр';frame.alt='Вымышленный берег на рассвете';frame.src=image;}
+       });
+     });
+     pack.index.choices=[];
+     await route.fulfill({response,json:result});
+   });
+ }
+ const shot=async name=>{if(dir)await page.screenshot({path:path.join(dir,name+'.png'),animations:'disabled'});};
+ const style=()=>page.evaluate(()=>{
+   const root=document.documentElement, vars=getComputedStyle(root), muted=vars.getPropertyValue('--adm-muted').trim(), background=vars.getPropertyValue('--adm-paper').trim();
+   const field=document.querySelector('.adm-text-editor');
+   return {
+     scheme:vars.colorScheme,size:parseFloat(vars.fontSize),
+     manuscript:field?getComputedStyle(field).fontFamily:'',
+     theme:root.dataset.adminTheme,scrollWidth:root.scrollWidth,innerWidth,
+     bg:background,muted,
+   };
+ });
+ const luminance=value=>{
+   const h=value.replace('#','');
+   assert.equal(h.length,6,'expected accessible palette token');
+   const c=[0,2,4].map(i=>parseInt(h.slice(i,i+2),16)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);
+   return .2126*c[0]+.7152*c[1]+.0722*c[2];
+ };
+ const check=async({scheme,size})=>{
+   const s=await style();
+   assert.equal(s.scheme,scheme);
+   assert.equal(s.size,size);
+   assert(s.scrollWidth<=s.innerWidth+1,JSON.stringify({s,overflow:await page.evaluate(()=>[...document.querySelectorAll('*')].filter(el=>el.getBoundingClientRect().right>innerWidth+1).slice(0,12).map(el=>[el.tagName,el.className?.baseVal??el.className,Math.round(el.getBoundingClientRect().right)]))}));
+   const a=luminance(s.bg),b=luminance(s.muted);
+   assert((Math.max(a,b)+.05)/(Math.min(a,b)+.05)>=4.5,'helper text contrast');
+ };
+ try{
+   await page.goto(run.url);
+   await check({scheme:'dark',size:16});
+   await page.locator('input[name=password]').fill(password);
+   await Promise.all([page.waitForNavigation(),page.getByRole('button',{name:'Войти',exact:true}).click()]);
+   const heading=page.getByRole('heading',{name:'Главы и части',exact:true});
+   await heading.waitFor();
+   await page.keyboard.press('Tab');
+   assert.equal(await page.locator(':focus').innerText(),'Перейти к рабочей области');
+   await page.keyboard.press('Enter');
+   assert.equal(await page.locator(':focus').getAttribute('id'),'adm-work-area');
+   const toggle=page.getByLabel('Настройки вида',{exact:true});
+   await toggle.focus();
+   await page.keyboard.press('Enter');
+   await page.getByLabel('Тема',{exact:true}).selectOption('light');
+   await page.getByLabel('Размер текста',{exact:true}).selectOption('large');
+   await page.getByLabel('Шрифт рукописи',{exact:true}).selectOption('sans');
+   await check({scheme:'light',size:18});
+   assert.match((await style()).manuscript,/system-ui/);
+   await page.keyboard.press('Escape');
+   assert.equal(await toggle.evaluate(e=>e.parentElement.open),false);
+   assert.equal(await toggle.evaluate(e=>document.activeElement===e),true);
+   await page.evaluate(()=>scrollTo(0,0));
+   await shot('history-admin-desktop-light');
+   await page.reload();
+   await heading.waitFor();
+   await check({scheme:'light',size:18});
+   await toggle.click();
+   await page.getByLabel('Тема',{exact:true}).selectOption('system');
+   await page.getByLabel('Размер текста',{exact:true}).selectOption('normal');
+   await page.getByLabel('Шрифт рукописи',{exact:true}).selectOption('book');
+   await toggle.click();
+   await check({scheme:'dark',size:16});
+   assert.match((await style()).manuscript,/Georgia/);
+   await page.emulateMedia({colorScheme:'light'});
+   await check({scheme:'light',size:16});
+   await page.emulateMedia({colorScheme:'dark'});
+   await check({scheme:'dark',size:16});
+   await shot('history-admin-desktop-dark');
+   await page.setViewportSize({width:390,height:844});
+   await toggle.click();
+   const panel=await page.locator('.adm-display-panel').boundingBox();
+   assert(panel.x>=0&&panel.width+panel.x<=391,'display controls contained at 390');
+   await page.getByLabel('Тема',{exact:true}).selectOption('dark');
+   await page.getByLabel('Размер текста',{exact:true}).selectOption('largest');
+   await toggle.click();
+   await check({scheme:'dark',size:20});
+   await shot('history-admin-mobile-dark');
+   await page.setViewportSize({width:320,height:740});
+   await toggle.click();
+   const smallest=await page.locator('.adm-display-panel').boundingBox();
+   assert(smallest.x>=0&&smallest.width+smallest.x<=321,'display controls contained at 320');
+   await shot('history-admin-mobile-320-settings');
+   await toggle.click();
+   await check({scheme:'dark',size:20});
+   await page.getByRole('button',{name:'Как в читалке',exact:true}).click();
+   assert.equal(await page.getByRole('button',{name:'Как в читалке',exact:true}).getAttribute('aria-pressed'),'true');
+   await page.getByLabel('Предпросмотр читалки',{exact:true}).waitFor();
+   await page.getByRole('button',{name:'Редактор',exact:true}).click();
+   await page.locator('.adm-text-editor').first().waitFor();
+   await page.getByRole('link',{name:'Идеи',exact:true}).click();
+   assert.equal(await page.getByRole('link',{name:'Идеи',exact:true}).getAttribute('aria-current'),'page');
+   assert.deepEqual(errors,[]);
+   console.log('PASS actual admin layout 1440/390/320, accessible display controls, dark/system/light, persistence and keyboard');
+ }finally{await context.close();}
+}
 async function main(){
  const temp=await fs.mkdtemp(path.join(os.tmpdir(),'history-admin-fixture-'));
  const activeDir=path.join(temp,'state');await fs.mkdir(activeDir,{mode:0o700});
@@ -46,6 +174,7 @@ async function main(){
   assert.equal((await fetch(run.url+'?api=state')).status,401,'reading requires login');
   assert.equal((await fetch(run.url+'?api=reporting')).status,401,'reporting requires login');
   browser=await chromium.launch(opts);
+  if(process.env.HISTORY_TEST_ADMIN_DISPLAY==='1') await checkDisplayPreferences(browser,run,password);
   const context=await browser.newContext({viewport:{width:390,height:844},reducedMotion:'reduce'});
   const page=await context.newPage();
   await page.goto(run.url);
@@ -117,7 +246,8 @@ async function main(){
   assert(uploadedCrop.ok(),'browser canvas upload accepted: '+await uploadedCrop.text());
   await dialog.waitFor({state:'hidden'});
   await page.getByRole('button',{name:'Сохранить черновик',exact:true}).click();
-  await page.getByText(/Черновик сохранён/).waitFor();
+  await page.getByRole("status").filter({hasText:"Черновик сохранён. Читалка не изменилась."}).waitFor();
+  await page.getByRole('button',{name:'Выбрать главу или часть',exact:true}).click();
   await page.getByRole('button',{name:'Новая глава',exact:true}).click();
   await page.getByLabel('Название главы',{exact:true}).fill('Черновая глава для проверки');
   if(await page.getByRole('button',{name:'Добавить часть',exact:true}).count()&&
@@ -125,7 +255,7 @@ async function main(){
     await page.getByRole('button',{name:'Добавить часть',exact:true}).click();
   }
   await page.getByRole('button',{name:'Сохранить черновик',exact:true}).click();
-  await page.getByText(/Черновик сохранён/).waitFor();
+  await page.getByRole("status").filter({hasText:"Черновик сохранён. Читалка не изменилась."}).waitFor();
   const draft=await (await page.request.get(run.url+'?api=state')).json();
   assert.equal(draft.pack.index.chapters.at(-1).title,'Черновая глава для проверки');
   assert.equal(draft.pack.index.chapters.at(-1).parts[0].alias,13);

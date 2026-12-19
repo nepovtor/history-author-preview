@@ -7,6 +7,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const {createHash, randomBytes} = require('node:crypto');
 const {spawn, execFileSync} = require('node:child_process');
+const {chromium} = require('playwright');
 const repo = path.resolve(__dirname, '../..');
 const php = process.env.HISTORY_PHP || 'php';
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -15,7 +16,7 @@ const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
   const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'history-setup-'));
   const publicRoot = path.join(tmp, 'public_html');
   const privateRoot = path.join(tmp, 'private_html', 'history-admin');
-  let server;
+  let server, browser;
   try {
     await fs.mkdir(path.join(publicRoot, 'admin'), {recursive: true});
     await fs.mkdir(privateRoot, {recursive: true, mode: 0o700});
@@ -82,7 +83,7 @@ const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
       const res = await fetch(route);
       assert.equal(res.status, 200);
       assert.equal(res.headers.get('cache-control'), 'no-store, private');
-      assert.equal(res.headers.get('referrer-policy'), 'no-referrer');
+      assert.equal(res.headers.get('referrer-policy'), 'same-origin');
       assert.match(res.headers.get('content-security-policy'), /frame-ancestors 'none'/);
       const rawCookie = res.headers.get('set-cookie');
       assert.match(rawCookie, /HttpOnly/i);
@@ -101,6 +102,8 @@ const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
       body: new URLSearchParams({csrf: current.csrf, token, password, confirm: password, ...override}),
     });
     assert.equal((await post(form, {}, {Origin: 'https://unrelated.invalid'})).status, 404, 'cross-origin form blocked');
+    assert.equal((await post(form, {}, {Origin: 'null'})).status, 404, 'opaque origin blocked');
+    assert.equal((await post(form, {}, {'Sec-Fetch-Site': 'same-site'})).status, 404, 'non-origin fetch metadata blocked');
     assert.equal((await post(form, {csrf: 'a'.repeat(64)})).status, 403, 'CSRF tampering blocked');
     assert.equal((await post(form, {token: newToken()})).status, 403, 'wrong token barred');
     assert.equal((await post(form, {confirm: password + '!'})).status, 422, 'password confirmation required');
@@ -135,8 +138,30 @@ const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
     });
     assert.equal(cleared, '/history-admin-setup.php');
     assert.equal(field.value, token);
-    console.log('PASS owner setup: default closed, private permissions/expiry, HTTPS/CSRF, one-time password, atomic mode and fragment handoff');
+    // Fetch with a supplied Origin cannot reproduce the browser's native form policy.
+    await putConfig(ownerConfig);
+    await putTicket(setupData);
+    await fs.writeFile(path.join(publicRoot, 'history-admin.php'), '<?php echo "Fixture redirect target";');
+    const opts = process.env.HISTORY_CHROMIUM ? {executablePath: process.env.HISTORY_CHROMIUM} : {};
+    browser = await chromium.launch(opts);
+    const page = await browser.newPage();
+    await page.goto(route + '#setup=' + token);
+    await page.waitForURL(route);
+    assert.equal(await page.locator('input[name="token"]').inputValue() === token, true, 'fragment supplied token');
+    await page.locator('input[name="password"]').fill(password);
+    await page.locator('input[name="confirm"]').fill(password);
+    const [nativeResponse] = await Promise.all([
+      page.waitForResponse(response => response.url() === route && response.request().method() === 'POST'),
+      page.getByRole('button', {name: 'Установить пароль'}).click(),
+    ]);
+    assert.equal(await nativeResponse.request().headerValue('origin'), local, 'native form sends exact same origin');
+    assert.equal(nativeResponse.status(), 303, 'native form can install password');
+    await page.waitForURL(local + '/history-admin.php');
+    assert.equal((await page.request.get(route)).status(), 404, 'native setup also consumes the ticket');
+    await assert.rejects(fs.stat(setupFile), {code: 'ENOENT'});
+    console.log('PASS owner setup: default closed, private permissions/expiry, HTTPS/CSRF, one-time password, atomic mode and native browser fragment handoff');
   } finally {
+    if (browser) await browser.close();
     if (server) {
       const finished = server.exitCode !== null ? Promise.resolve() : new Promise(resolve => server.once('close', resolve));
       server.kill();

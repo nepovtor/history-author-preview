@@ -8,6 +8,9 @@ final class HistoryPublication {
     private string $node;
     private ?string $art;
     private string $owner;
+    private ?string $staticAssets=null;
+    private const UPLOAD='/\Aassets\/(history-admin-([a-f0-9]{32})\.webp)\z/D';
+    private const VERSIONED=['app.js','content.js','offline.js','reader-analytics.js','storage.js','styles.css'];
     private const LIMIT=524288;
     private const VERSION='/\A[a-z0-9][a-z0-9-]{0,47}\z/D';
     private const DIGEST='/\A[a-f0-9]{64}\z/D';
@@ -30,6 +33,18 @@ final class HistoryPublication {
             ||($this->art!==null&&self::overlap($this->art,$this->target))
             ||($doc!==false&&$doc!==''&&(self::inside($this->private,$doc)||self::inside($this->target,$doc)||($this->art!==null&&self::inside($this->art,$doc)))))
             throw new RuntimeException('Unsafe publication directories');
+        if(array_key_exists('static_assets_dir',$config)){
+            $this->staticAssets=self::existingDir($config['static_assets_dir']);
+            $web=dirname($this->staticAssets);$app=dirname($web);
+            $privateHtml=self::existingDir($app.'/private_html');
+            if(PHP_SAPI!=='cli'||!function_exists('link')||basename($web)!=='public_html'
+                ||basename($this->staticAssets)!=='assets'||!self::inside($this->private,$privateHtml)
+                ||!self::inside($this->target,$privateHtml)||
+                ($this->art!==null&&!self::inside($this->art,$privateHtml))
+                ||(fileperms($this->target)&0777)!==0711
+                ||stat($this->private)['dev']!==stat($this->staticAssets)['dev'])
+                throw new RuntimeException('Unsafe static publication destination');
+        }
     }
 
     private static function inside(string $candidate,string $parent):bool {
@@ -264,10 +279,20 @@ final class HistoryPublication {
         });
     }
     private function stagePublic(array $record,array $files):void {
-        self::mkdir($this->target.'/releases',0755);
+        $releases=$this->target.'/releases';
+        $new=!is_dir($releases);
+        self::mkdir($releases,0755);
+        if($this->staticAssets!==null){
+            // Worker umask is 0077. Only this dedicated immutable build tree,
+            // not its siblings or private publication state, is traversable.
+            if(($new&&!chmod($releases,0711))||(fileperms($releases)&0777)!==0711)
+                throw new RuntimeException('Unsafe static release permissions');
+        }
         $dest=$this->target.'/'.self::targetName($record);
         if(is_dir($dest)){
-            if(self::readerFiles($dest)!==$files)throw new RuntimeException('Existing release does not match its checked files');
+            if(self::readerFiles($dest)!==$files||($this->staticAssets!==null&&
+                ((fileperms($dest)&0777)!==0711||(fileperms($dest.'/content')&0777)!==0711)))
+                throw new RuntimeException('Existing release does not match its checked files or permissions');
             return;
         }
         if(file_exists($dest)||is_link($dest))throw new RuntimeException('Unsafe release target');
@@ -281,10 +306,109 @@ final class HistoryPublication {
                 $output=$build.'/'.$path;
                 if(!copy($from.$path,$output)||!chmod($output,0644))throw new RuntimeException('Could not stage release file');
             }
-            if(self::readerFiles($build)!==$files||!chmod($build,0755)||!@rename($build,$dest))
+            $mode=$this->staticAssets===null?0755:0711;
+            if(self::readerFiles($build)!==$files||!chmod($build,$mode)
+                ||($this->staticAssets!==null&&!chmod($build.'/content',0711))||!@rename($build,$dest))
                 throw new RuntimeException('Could not seal complete release');
         }finally{self::removeTemp($build);}
     }
+    private static function regularDigest(string $file,string $wanted):bool {
+        clearstatcache(true,$file);
+        return !is_link($file)&&is_file($file)&&hash_file('sha256',$file)===$wanted;
+    }
+
+    private static function alreadyProjected(string $file,string $digest):bool {
+        return self::regularDigest($file,$digest)&&(fileperms($file)&0777)===0644;
+    }
+
+    /**
+     * Static hosting serves historic artwork directly and does not validate ?v=.
+     * A content release may never change these URL-versioned bytes, or make
+     * existing unversioned artwork suddenly resolve to different bytes.
+     * New uploads have one unambiguous, content-addressed public location.
+     */
+    private function staticRequirements(array $files):array {
+        if($this->staticAssets===null)return [];
+        $root=dirname($this->staticAssets);
+        foreach(self::VERSIONED as $name){
+            $path=$root.'/'.$name;clearstatcache(true,$path);
+            // The deliberately managed shell names may already be symlinks.
+            // Refuse a link resolving outside the verified release target.
+            if(!isset($files[$name])||!is_file($path)
+                ||(is_link($path)&&!self::inside(realpath($path)?:'',$this->target))
+                ||hash_file('sha256',$path)!==$files[$name])
+                throw new RuntimeException('Static reader code must stay byte-identical');
+        }
+        $uploads=[];
+        foreach($files as $path=>$digest){
+            if(preg_match(self::UPLOAD,$path,$parts)===1){
+                if(!hash_equals($parts[2],substr($digest,0,32)))
+                    throw new RuntimeException('Uploaded artwork name does not match digest');
+                $uploads[$path]=$digest;
+            }elseif(preg_match('/\A(?:assets|icons|ui)\//D',$path)===1){
+                if(realpath($root.'/'.$path)!==$root.'/'.$path||!self::regularDigest($root.'/'.$path,$digest))
+                    throw new RuntimeException('A static reader asset does not match its reviewed bytes');
+            }
+        }
+        return $uploads;
+    }
+
+    /**
+     * Stage all new files out of webroot. Expose each fully written file via a
+     * no-clobber hard link only when publishing the already-approved manifest.
+     * Return inode identities so a late controlled failure can unwind only
+     * links created by this attempt, never a previous release's reference.
+     */
+    private function staticProjection(array $files,string $released,bool $allowNew):array {
+        $uploads=$this->staticRequirements($files);
+        if($uploads===[])return [];
+        $stage=$this->private.'/.static-'.bin2hex(random_bytes(12));$plan=[];$added=[];
+        try{
+            foreach($uploads as $relative=>$digest){
+                $name=basename($relative);
+                $final=$this->staticAssets.'/'.$name;
+                clearstatcache(true,$final);
+                if(file_exists($final)||is_link($final)){
+                    if(!self::alreadyProjected($final,$digest))throw new RuntimeException('Conflicting public upload');
+                    continue;
+                }
+                if(!$allowNew)throw new RuntimeException('Published upload is missing');
+                self::mkdir($stage);
+                $tmp=$stage.'/'.$name;
+                $input=$released.'/'.$relative;
+                if(!self::regularDigest($input,$digest)||!copy($input,$tmp)||!chmod($tmp,0644)
+                    ||!self::alreadyProjected($tmp,$digest))
+                    throw new RuntimeException('Could not prepare reviewed static artwork');
+                if(function_exists('fsync')){
+                    $handle=fopen($tmp,'r+b');
+                    if($handle===false)throw new RuntimeException('Could not persist reviewed static artwork');
+                    try{if(!fsync($handle))throw new RuntimeException('Could not persist reviewed static artwork');}
+                    finally{fclose($handle);}
+                }
+                $identity=lstat($tmp);
+                if($identity===false)throw new RuntimeException('Could not check reviewed static artwork');
+                $plan[]=[$tmp,$final,$digest,$identity];
+            }
+            foreach($plan as [$tmp,$final,$digest,$identity]){
+                if(@link($tmp,$final))$added[$final]=$identity;
+                if(!self::alreadyProjected($final,$digest))
+                    throw new RuntimeException('Could not create reviewed artwork without clobber');
+            }
+            return $added;
+        }catch(Throwable $e){
+            self::unwindStaticProjection($added);
+            throw $e;
+        }finally{self::removeTemp($stage);}
+    }
+    private static function unwindStaticProjection(array $added):void {
+        foreach($added as $file=>$identity){
+            clearstatcache(true,$file);
+            $current=@lstat($file);
+            if($current!==false&&$current['ino']===$identity['ino']&&$current['dev']===$identity['dev'])
+                @unlink($file);
+        }
+    }
+
     private function complete(array &$state,array $pending):void {
         $key=$pending['version'];
         $state['versions'][$key]['state']='published';
@@ -293,21 +417,30 @@ final class HistoryPublication {
         $state['pending']=null;
         $this->save($state);
     }
-    private function activate(array &$state,array $record,array $files,array $slots):array {
+    private function activate(array &$state,array $record,array $files,array $slots,bool $allowNew):array {
         self::compatible($state['slots'],$slots);
         $this->stagePublic($record,$files);
         $want=self::targetName($record);$old=$this->current();
+        $added=$this->staticProjection($files,$this->target.'/'.$want,$allowNew);
         if($old===$want)return self::summary($record);
         $next=['version'=>self::key($record['version']),'old'=>$old,'target'=>$want,'slots'=>$slots];
-        $state['pending']=$next;$this->save($state);
-        // Persist intent first. Recovery never switches the pointer without an explicit request.
-        $temp=$this->target.'/.next-'.bin2hex(random_bytes(12));
         try{
-            if(!@symlink($want,$temp)||!@rename($temp,$this->target.'/current'))
-                throw new RuntimeException('Could not switch reader to the checked release');
-        }finally{if(is_link($temp))@unlink($temp);}
-        $this->complete($state,$next);
-        return self::summary($state['versions'][$next['version']]);
+            $state['pending']=$next;$this->save($state);
+            // Persist intent first. Recovery never switches the pointer without an explicit request.
+            $temp=$this->target.'/.next-'.bin2hex(random_bytes(12));
+            try{
+                if(!@symlink($want,$temp)||!@rename($temp,$this->target.'/current'))
+                    throw new RuntimeException('Could not switch reader to the checked release');
+            }finally{if(is_link($temp))@unlink($temp);}
+            $this->complete($state,$next);
+            return self::summary($state['versions'][$next['version']]);
+        }catch(Throwable $e){
+            // If the switch already happened, retain the uploads so a
+            // journal reconciliation cannot activate a reader with missing art.
+            try{if($this->current()===$old)self::unwindStaticProjection($added);}
+            catch(Throwable){} // Unknown pointer: safer to retain reviewed immutable bytes.
+            throw $e;
+        }
     }
     public function publish(string $version,string $digest,string $owner):array {
         return $this->withOwner($owner,function(array &$state)use($version,$digest){
@@ -315,13 +448,14 @@ final class HistoryPublication {
             if($state['active']===self::key($version)&&$r['state']==='published'){
                 [$files]=$this->verify($r);
                 if(self::readerFiles($this->target.'/'.self::targetName($r))!==$files)throw new RuntimeException('Active release no longer matches the review');
+                $this->staticProjection($files,$this->target.'/'.self::targetName($r),true);
                 return self::summary($r);
             }
             if($r['state']!=='approved')throw new RuntimeException('Release approval required');
             if(($state['active']===null&&$version!=='baseline')||$r['basedOn']!==$state['active'])
                 throw new RuntimeException('Release base has changed; prepare a new draft');
             [$files,,$slots]=$this->verify($r);
-            return $this->activate($state,$r,$files,$slots);
+            return $this->activate($state,$r,$files,$slots,true);
         });
     }
     public function rollback(string $version,string $digest,string $owner):array {
@@ -329,7 +463,7 @@ final class HistoryPublication {
             $r=self::record($state,$version,$digest);
             if($r['state']!=='published'||$state['active']===null)throw new RuntimeException('Rollback requires a previously published version');
             [$files,,$slots]=$this->verify($r);
-            return $this->activate($state,$r,$files,$slots);
+            return $this->activate($state,$r,$files,$slots,false);
         });
     }
     public function status(string $owner):array {

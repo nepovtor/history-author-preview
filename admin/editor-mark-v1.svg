@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <title>HIStory · Редакция</title>
+  <defs>
+    <linearGradient id="pine" x1="0" x2="1" y1="0" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#315548"/>
+      <stop offset=".58" stop-color="#18382f"/>
+      <stop offset="1" stop-color="#0e2622"/>
+    </linearGradient>
+    <linearGradient id="paper" x1="0" x2="0" y1="0" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#fff5db"/>
+      <stop offset="1" stop-color="#e9d8b2"/>
+    </linearGradient>
+    <linearGradient id="brass" x1="0" x2="1" y1="0" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#f7dea4"/>
+      <stop offset="1" stop-color="#bb8a4b"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#pine)" d="M0 0h512v512H0z"/>
+  <rect x="36" y="36" width="440" height="440" rx="100" fill="none" stroke="#dcbe83" stroke-opacity=".62" stroke-width="4"/>
+  <path d="M80 272a176 176 0 1 1 352 0" fill="none" stroke="#d7bb81" stroke-opacity=".14" stroke-width="5"/>
+  <path fill="#0c251d" d="M103 182q91-33 153 9 62-42 153-9v154q-88-22-153 25-65-47-153-25z" transform="translate(0 11)"/>
+  <path fill="url(#paper)" d="M103 177q90-32 153 10 63-42 153-10v145q-90-20-153 28-63-48-153-28z"/>
+  <path fill="none" stroke="#a88960" stroke-width="5" d="M256 188v158"/>
+  <path fill="none" stroke="#6b7057" stroke-width="6" stroke-linecap="round" opacity=".8" d="M131 212q54-13 97 6m-97 28q54-13 97 6m-97 28q54-13 97 6m60 5q45-15 93-10"/>
+  <path fill="url(#brass)" stroke="#18382f" stroke-width="10" stroke-linejoin="round" d="m284 254 18-56 79-79a14 14 0 0 1 20 0l17 17a14 14 0 0 1 0 20l-79 79z"/>
+  <path fill="none" stroke="#18382f" stroke-width="7" stroke-linecap="round" d="m372 129 36 36m-106 33 37 37"/>
+  <path fill="none" stroke="#f1d29a" stroke-width="5" stroke-linecap="round" d="M187 390q17-10 34 0t35 0 35 0 34 0"/>
+</svg>
