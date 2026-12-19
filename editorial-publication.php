@@ -285,7 +285,10 @@ final class HistoryPublication {
         if($this->staticAssets!==null){
             // Worker umask is 0077. Only this dedicated immutable build tree,
             // not its siblings or private publication state, is traversable.
-            if(($new&&!chmod($releases,0711))||(fileperms($releases)&0777)!==0711)
+            if($new&&!chmod($releases,0711))
+                throw new RuntimeException('Could not set static release permissions');
+            clearstatcache(true,$releases);
+            if((fileperms($releases)&0777)!==0711)
                 throw new RuntimeException('Unsafe static release permissions');
         }
         $dest=$this->target.'/'.self::targetName($record);
