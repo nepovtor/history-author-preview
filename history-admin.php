@@ -16,14 +16,14 @@ function history_admin_shell(bool $authed,string $error='',bool $telegram=false,
     header('Content-Type: text/html; charset=utf-8');
     $escape=static fn(string $text):string=>htmlspecialchars($text,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8');
     $csrf=$escape($_SESSION['csrf']??'');
-    echo '<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Редакция HIStory</title><link rel="stylesheet" href="admin/admin.css">';
+    echo '<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Редакция HIStory</title><link rel="icon" type="image/svg+xml" href="admin/editor-mark-v1.svg"><link rel="apple-touch-icon" sizes="180x180" href="admin/editor-touch-v1-180.png"><meta name="apple-mobile-web-app-title" content="Редакция HIStory"><script src="admin/display-settings.js?v=20261219-layout"></script><link rel="stylesheet" href="admin/admin.css?v=20261219-layout">';
     if($authed)echo '<link rel="stylesheet" href="admin/image-editor.css">';
     echo '</head><body>';
     if($authed){
         echo '<header class="admin-topbar"><p>HIStory · Редакция</p><form method="post"><input type="hidden" name="action" value="logout"><input type="hidden" name="csrf" value="'.$csrf.'"><button type="submit">Выйти</button></form></header>';
-        echo '<main id="admin-app" data-admin-role="'.$escape($role??'').'" aria-live="polite"><p>Загружаю редактор…</p></main><script type="module" src="admin/admin.js"></script>';
+        echo '<main id="admin-app" data-admin-role="'.$escape($role??'').'" aria-live="polite"><p>Загружаю редактор…</p></main><script type="module" src="admin/admin.js?v=20261219-layout"></script>';
     }else{
-        echo '<main id="admin-app" class="admin-login"><h1>Редакция HIStory</h1><p>Закрытый вход в редакцию.</p>';
+        echo '<main id="admin-app" class="admin-login"><div class="adm-login-tools"><history-display-settings></history-display-settings></div><img class="adm-login-mark" src="admin/editor-mark-v1.svg" alt="" width="58" height="58"><h1>Редакция HIStory</h1><p>Закрытый вход в редакцию.</p>';
         if($error!=='')echo '<p role="alert">'.$escape($error).'</p>';
         if($telegram){
             $challenge=$_SESSION['tg_challenge']??null;
@@ -43,16 +43,6 @@ function history_admin_shell(bool $authed,string $error='',bool $telegram=false,
 }
 function history_admin_redirect():never {
     header('Location: history-admin.php',true,303);exit;
-}
-function history_admin_release_name(mixed $value):string {
-    if(!is_string($value)||!preg_match('/\A[a-z0-9][a-z0-9-]{0,47}\z/D',$value))
-        throw new HistoryAdminError(422,'invalid_release');
-    return $value;
-}
-function history_admin_release_digest(mixed $value):string {
-    if(!is_string($value)||!preg_match('/\A[a-f0-9]{64}\z/D',$value))
-        throw new HistoryAdminError(422,'invalid_digest');
-    return $value;
 }
 function history_admin_release_result(array $record):array {
     return ['release'=>$record['version'],'digest'=>$record['digest'],'state'=>$record['state']];
@@ -75,6 +65,7 @@ try{
             history_admin_shell(false,'',$telegram!==null);
         }
         $csrf=$_SESSION['csrf'];$role=history_admin_role();$grants=history_admin_effective_grants($cfg,$role);
+        $actor=history_admin_queue_configured($cfg)?history_admin_queue_actor($cfg):null;
         history_admin_require_grant($grants,'access');
         if($api==='permissions')history_admin_require_owner();
         session_write_close();
@@ -86,11 +77,16 @@ try{
         if($api==='state'){
             $draft=history_admin_draft($cfg,static fn(object $draft):object=>$draft);
             history_admin_json(['csrf'=>$csrf,'pack'=>$draft->pack,'version'=>$draft->version,
-                'role'=>$role,'grants'=>$grants,'publicationEnabled'=>$grants['publish']&&history_admin_publication_enabled($cfg)]);
+                'role'=>$role,'grants'=>$grants,'publicationEnabled'=>$grants['publish']&&history_admin_publication_available($cfg)]);
         }
         if($api==='permissions')history_admin_json(history_admin_author_permissions($cfg));
+        if($api==='release_job'&&$actor!==null){
+            history_admin_require_grant($grants,'publish');
+            history_admin_json(history_admin_queue_job($cfg,$_GET['job']??null,$actor));
+        }
         if($api==='releases'){
             history_admin_require_grant($grants,'publish');
+            if($actor!==null)history_admin_json(history_admin_queue_read($cfg)['releases']);
             $pub=history_admin_publication($cfg);
             history_admin_json($pub->status($cfg['publication']['owner_id']));
         }
@@ -146,6 +142,7 @@ try{
     if(in_array($action,['upload','save'],true))history_admin_require_grant($grants,'edit');
     if(in_array($action,['review','approve','publish','rollback'],true))history_admin_require_grant($grants,'publish');
     if($action==='rollback')history_admin_require_grant($grants,'rollback');
+    $actor=history_admin_queue_configured($cfg)?history_admin_queue_actor($cfg):null;
     session_write_close();
     if($action==='upload'){
         if(!str_starts_with($type,'multipart/form-data')||!is_array($_FILES['image']??null))
@@ -169,19 +166,9 @@ try{
     }
     if(!in_array($action,['baseline','review','approve','publish','rollback'],true))
         throw new HistoryAdminError(404,'not_found');
-    $pub=history_admin_publication($cfg);$owner=$cfg['publication']['owner_id'];
-    if($action==='review'){
-        $release=history_admin_release_name($body->release??null);
-        $result=history_admin_draft($cfg,static function(object $draft)use($pub,$owner,$release,$body){
-            history_admin_match_version($draft,$body->version??null);
-            if($release!=='baseline')$pub->begin($release,(array)$draft->pack,$owner);
-            return $pub->preview($release,$owner);
-        });
-    }else{
-        if(($body->confirm??null)!==true)throw new HistoryAdminError(422,'confirmation_required');
-        $result=$action==='baseline'?$pub->baseline($owner):
-            $pub->{$action}(history_admin_release_name($body->release??null),history_admin_release_digest($body->digest??null),$owner);
-    }
+    $payload=history_admin_release_payload($action,$body);
+    if($actor!==null)history_admin_json(history_admin_queue_submit($cfg,$actor,$action,$payload),202);
+    $result=history_admin_execute_release($cfg,history_admin_publication($cfg),$action,$payload);
     history_admin_json(history_admin_release_result($result));
 }catch(HistoryAdminError $e){
     if($wantsJson)history_admin_json(['error'=>$e->getMessage()],$e->status);

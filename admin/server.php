@@ -4,6 +4,7 @@ if(!defined('HISTORY_ADMIN_APP')){http_response_code(404);exit;}
 
 require_once __DIR__.'/telegram-login.php';
 require_once __DIR__.'/permissions.php';
+require_once __DIR__.'/publication-queue.php';
 
 const HISTORY_ADMIN_LIMIT=524288;
 final class HistoryAdminError extends RuntimeException {
@@ -157,8 +158,13 @@ function history_admin_can_node(mixed $node):bool {
 }
 function history_admin_publication_enabled(array $cfg):bool {
     return ($cfg['publication']['enabled']??false)===true&&history_admin_can_node($cfg['node']??null)
+        &&in_array($cfg['publication']['mode']??'direct',['cli','direct'],true)
+        &&(!history_admin_queue_configured($cfg)||PHP_SAPI==='cli')
         &&history_admin_can_node($cfg['publication']['node']??null)
         &&function_exists('symlink')&&function_exists('readlink');
+}
+function history_admin_publication_available(array $cfg):bool {
+    return history_admin_queue_configured($cfg)?history_admin_queue_ready($cfg):history_admin_publication_enabled($cfg);
 }
 function history_admin_publication(array $cfg):HistoryPublication {
     if(!history_admin_publication_enabled($cfg))throw new HistoryAdminError(403,'publication_disabled');
@@ -166,7 +172,10 @@ function history_admin_publication(array $cfg):HistoryPublication {
     return new HistoryPublication($cfg['publication']);
 }
 function history_admin_validate(array $cfg,?string $incoming=null,?string $prior=null):object {
-    if(!history_admin_can_node($cfg['node']??null)){
+    if((history_admin_queue_configured($cfg)&&PHP_SAPI!=='cli')||!history_admin_can_node($cfg['node']??null)){
+        // CLI queue mode never calls a subprocess from the web editor, even
+        // on a permissive host. The trusted baseline loader can point at the
+        // canonical private source when public /content is a release link.
         require_once __DIR__.'/validate-draft.php';
         return HistoryAdminPortableDraft::validate($incoming,$prior);
     }

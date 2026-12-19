@@ -4,7 +4,9 @@ const fs=require('node:fs/promises');
 const http=require('node:http');
 const os=require('node:os');
 const path=require('node:path');
-const {execFileSync}=require('node:child_process');
+const {execFileSync,spawn}=require('node:child_process');
+const net=require('node:net');
+const delivery=process.env.HISTORY_TEST_READER_DELIVERY==='1';
 const {chromium}=require('playwright');
 const {readPack}=require('../../ops/refresh-reader.cjs');
 const php=process.env.HISTORY_PHP||'php';
@@ -26,6 +28,70 @@ async function serve(target){
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
   return {url:'http://127.0.0.1:'+server.address().port+'/reader/',close(){server.closeAllConnections();return new Promise(ok=>server.close(ok));}};
 }
+async function serveDelivery(tmp){
+  await fs.mkdir(path.join(tmp,'web'),{mode:0o755});
+  await fs.writeFile(path.join(tmp,'web','history-admin.php'),'<?php echo "synthetic separate endpoint";');
+  const lease=net.createServer();
+  await new Promise((resolve,reject)=>lease.listen(0,'127.0.0.1',resolve).once('error',reject));
+  const port=lease.address().port;
+  await new Promise(done=>lease.close(done));
+  const child=spawn(php,['-d','disable_functions=proc_open,proc_close,proc_terminate,proc_get_status,symlink,putenv',
+    '-S','127.0.0.1:'+port,'-t',path.join(tmp,'web'),path.join(__dirname,'reader-delivery-fixture.php')],
+    {env:{...process.env,HISTORY_READER_FIXTURE:tmp},stdio:['ignore','ignore','pipe']});
+  let diagnostics='';
+  child.stderr.on('data',bytes=>{diagnostics+=bytes;if(diagnostics.length>8000)diagnostics=diagnostics.slice(-8000);});
+  const url='http://127.0.0.1:'+port+'/';
+  try{
+    for(let attempt=0;attempt<35;attempt++){
+      try{
+        const response=await fetch(url+'history-admin.php',{signal:AbortSignal.timeout(500)});
+        if(response.status===200&&await response.text()==='synthetic separate endpoint')break;
+      }catch{}
+      if(child.exitCode!==null||attempt===34)throw Error('PHP fixture failed to start: '+diagnostics);
+      await new Promise(done=>setTimeout(done,100));
+    }
+  }catch(error){child.kill('SIGTERM');throw error;}
+  return {url,close:()=>child.exitCode!==null?Promise.resolve():
+    new Promise(done=>{child.once('exit',done);child.kill('SIGTERM');})};
+}
+async function checkAdapter(request, url, tmp) {
+  const requestGet=(name,options)=>request.get(url+name,options);
+  for(const [name, type] of [['','text/html'],['index.html','text/html'],
+    ['sw.js','application/javascript'],['offline-assets.json','application/json'],
+    ['manifest.webmanifest','application/manifest+json'],['assets/ch2-02.webp','image/webp']]){
+    const response=await requestGet(name);
+    assert.equal(response.status(),200,name);
+    assert.equal(response.headers()['content-type'].split(';',1)[0],type);
+    assert.match(response.headers()['cache-control'],/no-cache/);
+    const head=await request.head(url+name);
+    assert.equal(head.status(),200);
+    assert.equal((await head.body()).length,0);
+    assert.equal(head.headers()['etag'],response.headers()['etag']);
+    assert.equal((await requestGet(name,{headers:{'If-None-Match':response.headers()['etag']}})).status(),304);
+  }
+  for(const name of ['assets/synthetic-unlisted.webp','private/config.json','hashes.json','admin/server.php','content/config.json','releases/current/index.html','index.php']){
+    assert.equal((await requestGet(name)).status(),404,name);
+  }
+  assert.equal(await (await requestGet('history-admin.php')).text(),'synthetic separate endpoint');
+  assert.equal((await request.post(url+'index.html',{data:{label:'synthetic'}})).status(),405);
+  const script=await requestGet('app.js');
+  const version=script.headers().etag.slice(1,13);
+  assert.equal((await requestGet('app.js?v='+version)).status(),200);
+  assert.equal((await requestGet('app.js?v='+'0'.repeat(12))).status(),404);
+  const release=await fs.realpath(path.join(tmp,'site','current'));
+  const decoy=path.join(release,'assets','synthetic-unlisted.webp');
+  await fs.writeFile(decoy,'synthetic private marker');
+  try{assert.equal((await requestGet('assets/synthetic-unlisted.webp')).status(),404);}
+  finally{await fs.rm(decoy);}
+  const asset=path.join(release,'content','chapter-2.json');
+  const old=await fs.readFile(asset);
+  await fs.writeFile(asset,'synthetic tamper marker');
+  try{
+    const rejected=await requestGet('content/chapter-2.json');
+    assert.equal(rejected.status(),503);
+    assert.equal(await rejected.text(),'','failed integrity leaks no file contents');
+  }finally{await fs.writeFile(asset,old);}
+}
 function digest(body){
   const v=body.match(/SHA256 ([a-f0-9]{64})/)?.[1];
   assert(v,'expected exact release digest in '+body);
@@ -33,7 +99,7 @@ function digest(body){
 }
 async function main(){
   const tmp=await fs.mkdtemp(path.join(os.tmpdir(),'history-editorial-e2e-'));
-  const server=await serve(path.join(tmp,'site','current'));
+  const server=delivery ? await serveDelivery(tmp) : await serve(path.join(tmp,'site','current'));
   const launch={headless:true};
   if(process.env.HISTORY_CHROMIUM)launch.executablePath=process.env.HISTORY_CHROMIUM;
   const browser=await chromium.launch(launch);
@@ -54,14 +120,19 @@ async function main(){
     await fs.mkdir(path.join(tmp,'private'),{mode:0o700});
     await fs.mkdir(path.join(tmp,'site'),{mode:0o755});
     await fs.writeFile(path.join(tmp,'sequence'),'0');
-    assert.equal((await p.request.get(server.url)).status(),404);
+    assert.equal((await p.request.get(server.url)).status(),delivery ? 503 : 404);
     assert.match(cmd('/baseline').text,/исходная версия подготовлена/);
     const first=cmd('/review baseline');
     assert.equal(first.method,'sendDocument');
     const baseline=digest(first.caption);
     await publish('baseline',baseline);
+    if(delivery)await checkAdapter(p.request,server.url,tmp);
     await p.goto(server.url+'#chapter/12');
     const original=await p.locator('.reader-article .prose').innerText();
+    if(delivery){
+      await p.goto(server.url+'#chapters/2');
+      assert.match(p.url(), /#chapters\/2$/);
+    }
     assert(!original.includes(excerpt));
     await p.goto(server.url+'#diary/12');
     await p.locator('[data-note]').fill('Моя личная заметка');
@@ -133,6 +204,7 @@ async function main(){
     assert.doesNotMatch(cmd('/rollback baseline '+baseline).text,/Предыдущая версия восстановлена/);
     await p.goto(server.url+'?check=blocked-rollback#chapter/13');
     assert.equal(await p.locator('.reader-article h1').innerText(),'Проверочная часть');
+    if(delivery)console.log('PASS exact root URLs, MIME, SW scope, draft isolation, integrity, stale fingerprint and separate PHP route');
     console.log('PASS private draft, approval, offline release and compatible rollback; raw fields, shifted frames and incompatible rollback refused');
   }finally{await c.close();await browser.close();await server.close();await fs.rm(tmp,{recursive:true,force:true});}
 }
