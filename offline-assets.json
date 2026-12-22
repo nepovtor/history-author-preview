@@ -184,63 +184,63 @@
     {
       "id": "sorok-pyat",
       "number": 2,
-      "cache": "history-offline-sorok-pyat-6c0b8e337636633a",
+      "cache": "history-offline-sorok-pyat-04e0fc0a06639b7e",
       "assets": [
         {
-          "path": "assets/history-admin-01521e40795d0da90a4e115394229275.webp",
-          "sha256": "01521e40795d0da90a4e115394229275d64de3d76f456e37a50b51c3dfcfdc50"
-        },
-        {
-          "path": "assets/history-admin-0443b68b3d5b933ece23c6a0d2cde1b4.webp",
-          "sha256": "0443b68b3d5b933ece23c6a0d2cde1b482727f272d9fdc2ec82ef7544304d002"
-        },
-        {
-          "path": "assets/history-admin-12a427f902324b98723410b0f1402ff6.webp",
-          "sha256": "12a427f902324b98723410b0f1402ff65b7a516325173d22d63df655b3b52b9a"
-        },
-        {
-          "path": "assets/history-admin-1a6cac53e72313ce8274ab7ea5d3e00c.webp",
-          "sha256": "1a6cac53e72313ce8274ab7ea5d3e00cb366ca38dd729dd9554ecca2ad3f3fb4"
-        },
-        {
-          "path": "assets/history-admin-34469ff94fc818e25ffe6f956ef83a42.webp",
-          "sha256": "34469ff94fc818e25ffe6f956ef83a425457eed559c3092be82c326ba84965e8"
-        },
-        {
-          "path": "assets/history-admin-38a908fd485a0901cf2b4d7b046e58bd.webp",
-          "sha256": "38a908fd485a0901cf2b4d7b046e58bd337a665f055708093d9eb5956ee7d213"
-        },
-        {
-          "path": "assets/history-admin-51b66104a9c508c52fb8b39de8adb789.webp",
+          "path": "assets/ch2-01.webp",
           "sha256": "51b66104a9c508c52fb8b39de8adb789b1af656f7c12822d57012946d2bada51"
         },
         {
-          "path": "assets/history-admin-54b69a7bef6fca0a06f1bee0ea0e7597.webp",
-          "sha256": "54b69a7bef6fca0a06f1bee0ea0e7597e4ca2e4eca2ba01d2bd85b7057161799"
+          "path": "assets/ch2-02.webp",
+          "sha256": "01521e40795d0da90a4e115394229275d64de3d76f456e37a50b51c3dfcfdc50"
         },
         {
-          "path": "assets/history-admin-6199f00148615b50ef3204b633ac3db5.webp",
+          "path": "assets/ch2-03.webp",
           "sha256": "6199f00148615b50ef3204b633ac3db5633c8fe8c28f0810f55ea9343979ac3a"
         },
         {
-          "path": "assets/history-admin-9a269047c48c1dcdf226a1a730867e8a.webp",
-          "sha256": "9a269047c48c1dcdf226a1a730867e8a19a16f95e2a96685e05626ea5e749958"
+          "path": "assets/ch2-04.webp",
+          "sha256": "f16b9feb197a04f292411466a5eedac98bd4603dc3af41d23e394cbf6bf5f379"
         },
         {
-          "path": "assets/history-admin-9b6a01627bd46e39c6f209ca06c51a4a.webp",
+          "path": "assets/ch2-05.webp",
+          "sha256": "38a908fd485a0901cf2b4d7b046e58bd337a665f055708093d9eb5956ee7d213"
+        },
+        {
+          "path": "assets/ch2-27-01-face.webp",
+          "sha256": "1a6cac53e72313ce8274ab7ea5d3e00cb366ca38dd729dd9554ecca2ad3f3fb4"
+        },
+        {
+          "path": "assets/ch2-27-02.webp",
+          "sha256": "54b69a7bef6fca0a06f1bee0ea0e7597e4ca2e4eca2ba01d2bd85b7057161799"
+        },
+        {
+          "path": "assets/ch2-28-01.webp",
+          "sha256": "0443b68b3d5b933ece23c6a0d2cde1b482727f272d9fdc2ec82ef7544304d002"
+        },
+        {
+          "path": "assets/ch2-28-02.webp",
+          "sha256": "12a427f902324b98723410b0f1402ff65b7a516325173d22d63df655b3b52b9a"
+        },
+        {
+          "path": "assets/ch2-29-01-face.webp",
           "sha256": "9b6a01627bd46e39c6f209ca06c51a4a2a911e36fa9ab93eb470eb3ab89eb73d"
         },
         {
-          "path": "assets/history-admin-bd2b38a9f4ee5e782ca9580f203c8929.webp",
-          "sha256": "bd2b38a9f4ee5e782ca9580f203c892956dc75424ddbda57b890512d6ff63f54"
+          "path": "assets/ch2-29-02.webp",
+          "sha256": "9a269047c48c1dcdf226a1a730867e8a19a16f95e2a96685e05626ea5e749958"
         },
         {
-          "path": "assets/history-admin-e7c6e0d901a52850f5a345ddf9bc7f6b.webp",
+          "path": "assets/ch2-29-03.webp",
           "sha256": "e7c6e0d901a52850f5a345ddf9bc7f6b02353c0a33c6d01d7e2d880ca13c76d3"
         },
         {
-          "path": "assets/history-admin-f16b9feb197a04f292411466a5eedac9.webp",
-          "sha256": "f16b9feb197a04f292411466a5eedac98bd4603dc3af41d23e394cbf6bf5f379"
+          "path": "assets/ch2-29-04.webp",
+          "sha256": "bd2b38a9f4ee5e782ca9580f203c892956dc75424ddbda57b890512d6ff63f54"
+        },
+        {
+          "path": "assets/ch2-cover.webp",
+          "sha256": "34469ff94fc818e25ffe6f956ef83a425457eed559c3092be82c326ba84965e8"
         }
       ],
       "bytes": 1860910
